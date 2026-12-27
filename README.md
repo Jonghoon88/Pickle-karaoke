@@ -1,0 +1,72 @@
+# 피클 노래방 (Pickle Karaoke) v1.0.0
+
+안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
+URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
+블루투스 마이크 + 소프트웨어 에코 DSP로 실시간 노래를 부를 수 있습니다.
+
+- **앱 이름**: 피클 노래방
+- **패키지명**: `com.pickle.karaoke`
+- **버전**: `versionName = "1.0.0"`, `versionCode = 1`
+- **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
+- **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
+- **설치 파일**: GitHub Releases `v1.0.0` → `PickleKaraoke-v1.0.0-dark.apk`
+- **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
+
+이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## 기능
+
+### 왼쪽 사이드바 (펼침 216dp / 접힘 64dp, 접기·펼치기 상태 저장)
+- 브랜드: `피클 노래방` / `1920x1080 · YouTube`
+- 메뉴: `노래방 화면` · `유튜브 검색` · `예약 목록 (N)` · `즐겨찾기 (N)` · `최근 부른 곡`
+- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`업데이트 확인 (v1.0.0)` 단일 알약**(사이드바 하단에 하나만) · `전체화면 모드`
+
+### 중앙 YouTube 노래방 플레이어
+- `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시
+- Row 1: `처음부터` · `이전곡` · `일시정지/재생` · `다음곡 (우선예약)` · `즐겨찾기` · `다음곡 자동재생` 토글
+- Row 2(마이크 바): `마이크 켜짐/꺼짐` · `마이크 볼륨`(0~100%) · `에코 강도`(0~100%) · `마이크 테스트`
+- Row 3: `재생 속도`(0.8x~1.2x) · `반주 음량`(0~100%) · `하울링 주의 안내`
+- 하단 `바로 다음 예약곡` 바 + `예약곡 먼저 재생` 버튼
+- 영상이 끝나면 예약 목록 1번 곡을 자동으로 이어 재생하고 `최근 부른 곡`에 저장
+- 임베드 재생이 막힌 영상(YouTube 오류 101/150 등)은 안내 오버레이 + `YouTube에서 열기` / `다음 예약곡 재생` 제공
+
+### 실시간 블루투스 마이크 + 에코 DSP (`MicEchoEngine.kt` · `EchoProcessor.kt`)
+- 스피커가 없는 블루투스 마이크 → 태블릿 스피커 출력
+- `AudioRecord`(VOICE_COMMUNICATION) + `AudioManager` Bluetooth SCO(`startBluetoothSco` / Android 12+ `setCommunicationDevice`) + `AudioTrack`(가능하면 `PERFORMANCE_MODE_LOW_LATENCY`)
+- 순수 Kotlin 순환 버퍼 에코 DSP: `gain` + `echoWet` + `feedback`, 출력·버퍼 모두 `clip(-1..1)`로 폭주 방지
+- `RECORD_AUDIO`, `BLUETOOTH_CONNECT`(API 31+) 런타임 권한 미허용 시 크래시 없이 안내 후 요청
+
+**솔직한 한계**: 일반 Bluetooth SCO 마이크는 약 **0.1~0.3초 지연**이 있고 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커와 마이크가 가까우면 **하울링**이 생길 수 있으니 마이크 볼륨·에코 강도를 낮추세요.
+
+### 오른쪽 패널: 유튜브 노래방 검색 + 예약 목록
+- 검색어 입력 + `반주 자동 필터` 토글 + 칩(`TJ 노래방` · `금영` · `MR` · `팝송`)
+- API 키 없이 InnerTube `POST /youtubei/v1/search` → 같은 요청 필터 없이 → `youtube.com/results` HTML의 `ytInitialData` 순으로 파싱해 실제 `videoId` · `title` · `channel` · `duration` · `thumbnail` 획득
+- 실패 시 안내 + `YouTube에서 열기 ›`(인앱 WebView `m.youtube.com` 검색 폴백 — 영상을 누르면 앱에서 재생)
+- 검색 결과 카드: `바로 재생` / `+ 예약`
+- 예약 목록: 순서 올리기(`위`) · 삭제(`X`) · `전체 비우기`
+- `즐겨찾기` · `최근 부른 곡` 페이지도 SharedPreferences JSON으로 영구 저장
+
+### 앱 내 업데이트
+- 공개 저장소 `Jonghoon88/Pickle-karaoke`의 `releases/latest` 조회 → 버전 비교 → APK 스트리밍 다운로드 → 릴리스 본문 `SHA-256: <64 hex>`와 대조 → `FileProvider` + `REQUEST_INSTALL_PACKAGES`로 시스템 설치 화면 열기
+- 같은 서명 키로 서명되어 기존 데이터(예약·즐겨찾기·설정)를 유지한 채 덮어쓰기 설치
+
+## 빌드
+
+로컬(Gradle 8.7 + JDK 17 + Android SDK 34):
+
+```
+JAVA_HOME=/workspace/.tool/jdk gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
+```
+
+릴리스 서명은 저장소에 커밋하지 않는 `keystore.properties`(루트, `.gitignore` 처리)가 있을 때 적용됩니다.
+`keystore.properties` 항목: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
+
+## 설치
+
+1. GitHub Releases `v1.0.0`에서 `PickleKaraoke-v1.0.0-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
+2. 앱 실행 → 마이크를 쓰려면 `마이크` · `주변 기기(블루투스)` 권한 허용, 블루투스 마이크는 시스템 블루투스 설정에서 페어링
+3. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.0)` → `다운로드 및 설치`
+
+## 단위 테스트
+
+`:app:testDebugUnitTest` — 예약 큐, 즐겨찾기/최근 곡, 검색어·자동 필터, YouTube 응답 파싱, 에코 DSP, `AppUpdater` 버전 비교·SHA-256·에셋 선택, 레이아웃/매니페스트/에셋 계약을 JUnit으로 검증합니다.

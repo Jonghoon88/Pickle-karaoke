@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">피클 노래방</string>
+    <string name="brand_sub">1920x1080 · YouTube</string>
+
+    <string name="nav_player">노래방 화면</string>
+    <string name="nav_search">유튜브 검색</string>
+    <string name="nav_queue">예약 목록</string>
+    <string name="nav_favorites">즐겨찾기</string>
+    <string name="nav_recent">최근 부른 곡</string>
+    <string name="section_menu">메뉴</string>
+    <string name="section_system">시스템</string>
+    <string name="btn_settings_mic">설정 · 마이크</string>
+    <string name="btn_update">업데이트 확인 (v1.0.0)</string>
+    <string name="btn_fullscreen">전체화면 모드</string>
+    <string name="btn_collapse">‹ 접기</string>
+    <string name="btn_expand">› 펼치기</string>
+
+    <string name="bt_mic_connected">BT 마이크 연결됨</string>
+    <string name="bt_mic_disconnected">BT 마이크 미연결</string>
+
+    <string name="now_playing">지금 재생 중</string>
+    <string name="no_song">재생할 곡을 선택하세요</string>
+    <string name="expand_player">화면 크게 보기</string>
+    <string name="restore_player">화면 복원</string>
+    <string name="next_auto_on">다음곡 자동재생 켜짐</string>
+    <string name="next_auto_off">다음곡 자동재생 꺼짐</string>
+    <string name="howling_guide">하울링 주의 안내</string>
+    <string name="mic_test">마이크 테스트</string>
+    <string name="bluetooth_settings_open">블루투스 설정 열기</string>
+    <string name="next_queue_label">바로 다음 예약곡</string>
+    <string name="next_queue_empty">예약된 곡이 없습니다</string>
+    <string name="play_next_now">예약곡 먼저 재생</string>
+
+    <string name="search_title">유튜브 노래방 검색</string>
+    <string name="auto_filter">반주 자동 필터</string>
+    <string name="search_hint">곡 제목 · 가수 · 노래방 번호</string>
+    <string name="search_button">검색</string>
+    <string name="chip_tj">TJ 노래방</string>
+    <string name="chip_ky">금영</string>
+    <string name="chip_mr">MR</string>
+    <string name="chip_pop">팝송</string>
+    <string name="search_results">검색 결과</string>
+    <string name="queue_title">예약 목록</string>
+    <string name="clear_all">전체 비우기</string>
+    <string name="footer_note">GitHub Releases 공개 저장소 연동 · 기기에서 바로 SHA-256 검증 후 덮어쓰기 업데이트 (데이터 유지)</string>
+
+    <string name="howling_title">하울링 · 지연 주의 안내</string>
+    <string name="howling_message">• 블루투스 마이크와 태블릿 스피커가 가까우면 소리가 다시 마이크로 들어가 하울링(삐— 소리)이 생길 수 있습니다.\n• 하울링이 나면 마이크 볼륨을 낮추거나 에코 강도를 줄이고, 마이크를 스피커에서 멀리 두세요.\n• 일반 Bluetooth SCO 마이크는 약 0.1~0.3초의 지연이 있고, 일부 기기에서는 음질이 낮아질 수 있습니다.\n• 스피커가 없는 블루투스 마이크의 소리는 태블릿 스피커로 출력됩니다.\n• 이 앱은 차량 주행 제한 우회나 차량 연동 기능을 포함하지 않는 일반 안드로이드 태블릿용 앱입니다.</string>
+</resources>

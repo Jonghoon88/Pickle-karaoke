@@ -1,0 +1,1606 @@
+package com.pickle.karaoke
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    // ---------------------------------------------------------------- 상태
+    private lateinit var store: KaraokeStore
+    private lateinit var micEngine: MicEchoEngine
+
+    private var queue: MutableList<Song> = mutableListOf()
+    private var favorites: MutableList<Song> = mutableListOf()
+    private var recent: MutableList<Song> = mutableListOf()
+    private var history: MutableList<Song> = mutableListOf()
+
+    private var currentSong: Song? = null
+    private var isPlaying: Boolean = false
+    private var playerReady: Boolean = false
+
+    private var rawResults: List<Song> = emptyList()
+    private var searchInFlight: Boolean = false
+    private var searchSeq: Int = 0
+    private var lastQuery: String = ""
+
+    private var selectedChip: SearchQuery.Chip? = SearchQuery.Chip.TJ
+    private var autoFilter: Boolean = true
+    private var autoNext: Boolean = true
+    private var currentSpeed: Float = 1.0f
+
+    private var micTestMode: Boolean = false
+    private var expandedPlayer: Boolean = false
+    private var sidebarCollapsed: Boolean = false
+    private var immersive: Boolean = false
+    private var updating: Boolean = false
+
+    private var lastPosMs: Double = 0.0
+    private var lastDurMs: Double = 0.0
+    private var seekingByUser: Boolean = false
+    private var lastProgressProgress: Int = -1
+
+    private var currentPage: Page = Page.MAIN
+    private enum class Page { MAIN, FAVORITES, RECENT }
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // ---------------------------------------------------------------- 뷰
+    private lateinit var root: View
+    private lateinit var sidebar: View
+    private lateinit var tvBrandSub: TextView
+    private lateinit var tvMenuLabel: TextView
+    private lateinit var tvSystemLabel: TextView
+    private lateinit var brandTextBlock: View
+    private lateinit var navPlayer: TextView
+    private lateinit var navSearch: TextView
+    private lateinit var navQueue: TextView
+    private lateinit var navFavorites: TextView
+    private lateinit var navRecent: TextView
+    private lateinit var btnSettingsMic: TextView
+    private lateinit var pillBtMic: TextView
+    private lateinit var btnUpdate: TextView
+    private lateinit var btnFullscreen: TextView
+    private lateinit var btnSidebarToggle: TextView
+
+    private lateinit var tvNowPlayingTag: TextView
+    private lateinit var tvNowPlayingTitle: TextView
+    private lateinit var btnExpandPlayer: TextView
+    private lateinit var webPlayer: WebView
+    private lateinit var tvSongTagBadge: TextView
+    private lateinit var playerErrorOverlay: View
+    private lateinit var tvPlayerError: TextView
+    private lateinit var tvPlayerErrorDetail: TextView
+    private lateinit var btnErrorOpenYouTube: TextView
+    private lateinit var btnErrorPlayNext: TextView
+    private lateinit var tvPos: TextView
+    private lateinit var tvDur: TextView
+    private lateinit var seekProgress: SeekBar
+
+    private lateinit var btnRestart: TextView
+    private lateinit var btnPrev: TextView
+    private lateinit var btnPlayPause: TextView
+    private lateinit var btnNextPriority: TextView
+    private lateinit var btnFavorite: TextView
+    private lateinit var btnAutoNext: TextView
+
+    private lateinit var btnMicToggle: TextView
+    private lateinit var seekMicVol: SeekBar
+    private lateinit var tvMicVolVal: TextView
+    private lateinit var seekEcho: SeekBar
+    private lateinit var tvEchoVal: TextView
+    private lateinit var btnMicTest: TextView
+
+    private lateinit var speedChips: List<Pair<Float, TextView>>
+    private lateinit var seekAccomp: SeekBar
+    private lateinit var tvAccompVal: TextView
+    private lateinit var btnHowling: TextView
+
+    private lateinit var tvNextTitle: TextView
+    private lateinit var tvNextSub: TextView
+    private lateinit var btnPlayNextNow: TextView
+
+    private lateinit var rightPanel: View
+    private lateinit var btnAutoFilter: TextView
+    private lateinit var pageMain: View
+    private lateinit var pageFavorites: View
+    private lateinit var pageRecent: View
+    private lateinit var etSearch: EditText
+    private lateinit var btnSearch: TextView
+    private lateinit var chipTJ: TextView
+    private lateinit var chipKY: TextView
+    private lateinit var chipMR: TextView
+    private lateinit var chipPop: TextView
+    private lateinit var tvResultsCount: TextView
+    private lateinit var btnOpenWebSearch: TextView
+    private lateinit var tvSearchStatus: TextView
+    private lateinit var rvResults: RecyclerView
+    private lateinit var tvQueueTitle: TextView
+    private lateinit var btnClearQueue: TextView
+    private lateinit var rvQueue: RecyclerView
+    private lateinit var tvFavTitle: TextView
+    private lateinit var btnFavBack: TextView
+    private lateinit var tvFavEmpty: TextView
+    private lateinit var rvFavorites: RecyclerView
+    private lateinit var tvRecentTitle: TextView
+    private lateinit var btnClearRecent: TextView
+    private lateinit var btnRecentBack: TextView
+    private lateinit var tvRecentEmpty: TextView
+    private lateinit var rvRecent: RecyclerView
+
+    private var resultsAdapter: SearchResultAdapter? = null
+    private var queueAdapter: SongRowAdapter? = null
+    private var favoritesAdapter: SongRowAdapter? = null
+    private var recentAdapter: SongRowAdapter? = null
+
+    // 설정 다이얼로그 뷰(열려 있을 때만)
+    private var settingsDialog: Dialog? = null
+    private var dlgMicState: TextView? = null
+    private var dlgEngineInfo: TextView? = null
+    private var dlgOutputs: TextView? = null
+    private var dlgInputInfo: TextView? = null
+    private var dlgMicTest: TextView? = null
+
+    private var webSearchDialog: Dialog? = null
+    private var webSearchView: WebView? = null
+
+    // ---------------------------------------------------------------- 런처
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val audioOk = result[Manifest.permission.RECORD_AUDIO] == true || hasPermission(Manifest.permission.RECORD_AUDIO)
+        val btOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            result[Manifest.permission.BLUETOOTH_CONNECT] == true ||
+            hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
+        if (!audioOk) {
+            micTestMode = false
+            toast("마이크 권한이 없어 사용할 수 없습니다. 시스템 설정에서 '마이크' 권한을 허용해 주세요.")
+            updateMicUi()
+        } else {
+            if (!btOk) toast("블루투스 연결 권한이 없어 내장 마이크로만 동작합니다.")
+            startMicEngine()
+        }
+    }
+
+    // ---------------------------------------------------------------- 생명주기
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        store = KaraokeStore(this)
+        micEngine = MicEchoEngine(this) { msg -> runOnUiThread { handleMicEvent(msg) } }
+
+        setContentView(R.layout.activity_main)
+        bindViews()
+        setupWebView()
+        setupRecyclerViews()
+        setupListeners()
+        loadStoredState()
+        applySidebarState()
+        applyExpandedPlayer()
+        updateAllUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateBtPill()
+        refreshSettingsDialog()
+        mainHandler.removeCallbacks(btPoll)
+        mainHandler.postDelayed(btPoll, 3000)
+    }
+
+    override fun onPause() {
+        mainHandler.removeCallbacks(btPoll)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        try { micEngine.stop() } catch (_: Exception) {}
+        try { webSearchView?.destroy() } catch (_: Exception) {}
+        try { webPlayer.destroy() } catch (_: Exception) {}
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private val btPoll = object : Runnable {
+        override fun run() {
+            updateBtPill()
+            mainHandler.postDelayed(this, 3000)
+        }
+    }
+
+    // ---------------------------------------------------------------- 바인딩
+    private fun bindViews() {
+        root = findViewById(R.id.root)
+        sidebar = findViewById(R.id.sidebar)
+        tvBrandSub = findViewById(R.id.tvBrandSub)
+        tvMenuLabel = findViewById(R.id.tvMenuLabel)
+        tvSystemLabel = findViewById(R.id.tvSystemLabel)
+        brandTextBlock = findViewById(R.id.brandTextBlock)
+        navPlayer = findViewById(R.id.navPlayer)
+        navSearch = findViewById(R.id.navSearch)
+        navQueue = findViewById(R.id.navQueue)
+        navFavorites = findViewById(R.id.navFavorites)
+        navRecent = findViewById(R.id.navRecent)
+        btnSettingsMic = findViewById(R.id.btnSettingsMic)
+        pillBtMic = findViewById(R.id.pillBtMic)
+        btnUpdate = findViewById(R.id.btnUpdate)
+        btnFullscreen = findViewById(R.id.btnFullscreen)
+        btnSidebarToggle = findViewById(R.id.btnSidebarToggle)
+
+        tvNowPlayingTag = findViewById(R.id.tvNowPlayingTag)
+        tvNowPlayingTitle = findViewById(R.id.tvNowPlayingTitle)
+        btnExpandPlayer = findViewById(R.id.btnExpandPlayer)
+        webPlayer = findViewById(R.id.webPlayer)
+        tvSongTagBadge = findViewById(R.id.tvSongTagBadge)
+        playerErrorOverlay = findViewById(R.id.playerErrorOverlay)
+        tvPlayerError = findViewById(R.id.tvPlayerError)
+        tvPlayerErrorDetail = findViewById(R.id.tvPlayerErrorDetail)
+        btnErrorOpenYouTube = findViewById(R.id.btnErrorOpenYouTube)
+        btnErrorPlayNext = findViewById(R.id.btnErrorPlayNext)
+        tvPos = findViewById(R.id.tvPos)
+        tvDur = findViewById(R.id.tvDur)
+        seekProgress = findViewById(R.id.seekProgress)
+
+        btnRestart = findViewById(R.id.btnRestart)
+        btnPrev = findViewById(R.id.btnPrev)
+        btnPlayPause = findViewById(R.id.btnPlayPause)
+        btnNextPriority = findViewById(R.id.btnNextPriority)
+        btnFavorite = findViewById(R.id.btnFavorite)
+        btnAutoNext = findViewById(R.id.btnAutoNext)
+
+        btnMicToggle = findViewById(R.id.btnMicToggle)
+        seekMicVol = findViewById(R.id.seekMicVol)
+        tvMicVolVal = findViewById(R.id.tvMicVolVal)
+        seekEcho = findViewById(R.id.seekEcho)
+        tvEchoVal = findViewById(R.id.tvEchoVal)
+        btnMicTest = findViewById(R.id.btnMicTest)
+
+        speedChips = listOf(
+            0.8f to findViewById(R.id.speed08),
+            0.9f to findViewById(R.id.speed09),
+            1.0f to findViewById(R.id.speed10),
+            1.1f to findViewById(R.id.speed11),
+            1.2f to findViewById(R.id.speed12),
+        )
+        seekAccomp = findViewById(R.id.seekAccomp)
+        tvAccompVal = findViewById(R.id.tvAccompVal)
+        btnHowling = findViewById(R.id.btnHowling)
+
+        tvNextTitle = findViewById(R.id.tvNextTitle)
+        tvNextSub = findViewById(R.id.tvNextSub)
+        btnPlayNextNow = findViewById(R.id.btnPlayNextNow)
+
+        rightPanel = findViewById(R.id.rightPanel)
+        btnAutoFilter = findViewById(R.id.btnAutoFilter)
+        pageMain = findViewById(R.id.pageMain)
+        pageFavorites = findViewById(R.id.pageFavorites)
+        pageRecent = findViewById(R.id.pageRecent)
+        etSearch = findViewById(R.id.etSearch)
+        btnSearch = findViewById(R.id.btnSearch)
+        chipTJ = findViewById(R.id.chipTJ)
+        chipKY = findViewById(R.id.chipKY)
+        chipMR = findViewById(R.id.chipMR)
+        chipPop = findViewById(R.id.chipPop)
+        tvResultsCount = findViewById(R.id.tvResultsCount)
+        btnOpenWebSearch = findViewById(R.id.btnOpenWebSearch)
+        tvSearchStatus = findViewById(R.id.tvSearchStatus)
+        rvResults = findViewById(R.id.rvResults)
+        tvQueueTitle = findViewById(R.id.tvQueueTitle)
+        btnClearQueue = findViewById(R.id.btnClearQueue)
+        rvQueue = findViewById(R.id.rvQueue)
+        tvFavTitle = findViewById(R.id.tvFavTitle)
+        btnFavBack = findViewById(R.id.btnFavBack)
+        tvFavEmpty = findViewById(R.id.tvFavEmpty)
+        rvFavorites = findViewById(R.id.rvFavorites)
+        tvRecentTitle = findViewById(R.id.tvRecentTitle)
+        btnClearRecent = findViewById(R.id.btnClearRecent)
+        btnRecentBack = findViewById(R.id.btnRecentBack)
+        tvRecentEmpty = findViewById(R.id.tvRecentEmpty)
+        rvRecent = findViewById(R.id.rvRecent)
+    }
+
+    private fun setupRecyclerViews() {
+        resultsAdapter = SearchResultAdapter(
+            onPlay = { song -> playSong(song) },
+            onQueue = { song -> addToQueue(song) }
+        )
+        rvResults.layoutManager = LinearLayoutManager(this)
+        rvResults.adapter = resultsAdapter
+        rvResults.itemAnimator = null
+
+        queueAdapter = SongRowAdapter(
+            showIndex = true,
+            actionLabel = "위",
+            onAction = { idx, _ -> moveQueueUp(idx) },
+            onRemove = { idx, _ -> removeFromQueue(idx) }
+        )
+        rvQueue.layoutManager = LinearLayoutManager(this)
+        rvQueue.adapter = queueAdapter
+        rvQueue.itemAnimator = null
+
+        favoritesAdapter = SongRowAdapter(
+            showIndex = true,
+            actionLabel = "재생",
+            onAction = { _, song -> playSong(song) },
+            onRemove = { _, song -> removeFavorite(song) }
+        )
+        rvFavorites.layoutManager = LinearLayoutManager(this)
+        rvFavorites.adapter = favoritesAdapter
+        rvFavorites.itemAnimator = null
+
+        recentAdapter = SongRowAdapter(
+            showIndex = true,
+            actionLabel = "다시",
+            onAction = { _, song -> playSong(song) },
+            onRemove = { _, song -> removeRecent(song) }
+        )
+        rvRecent.layoutManager = LinearLayoutManager(this)
+        rvRecent.adapter = recentAdapter
+        rvRecent.itemAnimator = null
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+        webPlayer.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setSupportZoom(false)
+            builtInZoomControls = false
+        }
+        webPlayer.setBackgroundColor(0xFF0D0F12.toInt())
+        webPlayer.webChromeClient = WebChromeClient()
+        webPlayer.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                // 플레이어 페이지 밖으로 이동하지 않는다(iframe 내부 재생만 허용)
+                return true
+            }
+        }
+        webPlayer.addJavascriptInterface(PlayerBridge(), "AndroidBridge")
+        webPlayer.loadUrl("file:///android_asset/player.html")
+    }
+
+    private inner class PlayerBridge {
+        @JavascriptInterface
+        fun onPlayerReady() {
+            runOnUiThread {
+                playerReady = true
+                hidePlayerError()
+                applyPlaybackSettings()
+            }
+        }
+
+        @JavascriptInterface
+        fun onPlayerState(state: Int) {
+            runOnUiThread { handlePlayerState(state) }
+        }
+
+        @JavascriptInterface
+        fun onProgress(posMs: Double, durMs: Double) {
+            runOnUiThread { updateProgress(posMs, durMs) }
+        }
+
+        @JavascriptInterface
+        fun onPlayerError(code: Int) {
+            runOnUiThread { handlePlayerError(code) }
+        }
+
+        @JavascriptInterface
+        fun onBridgeError(code: Int) {
+            runOnUiThread { handleBridgeError(code) }
+        }
+    }
+
+    private fun eval(js: String) {
+        if (!::webPlayer.isInitialized) return
+        try {
+            webPlayer.evaluateJavascript(js, null)
+        } catch (_: Exception) {
+        }
+    }
+
+    // ---------------------------------------------------------------- 저장 상태 불러오기
+    private fun loadStoredState() {
+        queue = store.queue.toMutableList()
+        favorites = store.favorites.toMutableList()
+        recent = store.recent.toMutableList()
+        autoFilter = store.autoFilter
+        autoNext = store.autoNext
+        sidebarCollapsed = store.sidebarCollapsed
+        currentSpeed = store.speed
+        selectedChip = try {
+            SearchQuery.Chip.valueOf(store.selectedChip)
+        } catch (e: Exception) {
+            SearchQuery.Chip.TJ
+        }
+
+        seekMicVol.progress = store.micVolume
+        seekEcho.progress = store.echoStrength
+        seekAccomp.progress = store.accompanimentVolume
+        tvMicVolVal.text = "${store.micVolume}%"
+        tvEchoVal.text = "${store.echoStrength}%"
+        tvAccompVal.text = "${store.accompanimentVolume}%"
+        seekProgress.max = 1000
+        applyMicParams()
+    }
+
+    // ---------------------------------------------------------------- 리스너
+    private fun setupListeners() {
+        // 사이드바
+        btnSidebarToggle.setOnClickListener {
+            sidebarCollapsed = !sidebarCollapsed
+            store.sidebarCollapsed = sidebarCollapsed
+            applySidebarState()
+        }
+        navPlayer.setOnClickListener { showPage(Page.MAIN) }
+        navSearch.setOnClickListener {
+            showPage(Page.MAIN)
+            etSearch.requestFocus()
+            etSearch.selectAll()
+        }
+        navQueue.setOnClickListener {
+            showPage(Page.MAIN)
+            rvQueue.smoothScrollToPosition(0)
+        }
+        navFavorites.setOnClickListener { showPage(Page.FAVORITES) }
+        navRecent.setOnClickListener { showPage(Page.RECENT) }
+        btnSettingsMic.setOnClickListener { showSettingsDialog() }
+        btnFullscreen.setOnClickListener { toggleImmersive() }
+        btnUpdate.setOnClickListener { checkForUpdates() }
+
+        // 플레이어
+        btnExpandPlayer.setOnClickListener {
+            expandedPlayer = !expandedPlayer
+            applyExpandedPlayer()
+        }
+        btnErrorOpenYouTube.setOnClickListener { openCurrentOnYouTube() }
+        btnErrorPlayNext.setOnClickListener { playNextFromQueue() }
+
+        btnRestart.setOnClickListener {
+            if (currentSong == null) {
+                toast("먼저 곡을 선택하세요")
+            } else {
+                eval("seekTo(0)")
+                eval("play()")
+            }
+        }
+        btnPrev.setOnClickListener { playPrevious() }
+        btnPlayPause.setOnClickListener { togglePlayPause() }
+        btnNextPriority.setOnClickListener { playNextFromQueue() }
+        btnFavorite.setOnClickListener { toggleCurrentFavorite() }
+        btnAutoNext.setOnClickListener {
+            autoNext = !autoNext
+            store.autoNext = autoNext
+            updateAutoNextUi()
+            toast(if (autoNext) "다음곡 자동재생을 켰습니다" else "다음곡 자동재생을 껐습니다")
+        }
+
+        // 마이크 바
+        btnMicToggle.setOnClickListener { toggleMic() }
+        btnMicTest.setOnClickListener { toggleMicTest() }
+        seekMicVol.setOnSeekBarChangeListener(simpleSeek { progress ->
+            store.micVolume = progress
+            tvMicVolVal.text = "$progress%"
+            applyMicParams()
+            refreshSettingsDialog()
+        })
+        seekEcho.setOnSeekBarChangeListener(simpleSeek { progress ->
+            store.echoStrength = progress
+            tvEchoVal.text = "$progress%"
+            applyMicParams()
+            refreshSettingsDialog()
+        })
+
+        // 속도 칩
+        speedChips.forEach { (value, view) ->
+            view.setOnClickListener { setSpeed(value) }
+        }
+        seekAccomp.setOnSeekBarChangeListener(simpleSeek { progress ->
+            store.accompanimentVolume = progress
+            tvAccompVal.text = "$progress%"
+            eval("setVolume($progress)")
+        })
+        btnHowling.setOnClickListener { showHowlingDialog() }
+
+        // 다음 예약곡 바
+        btnPlayNextNow.setOnClickListener { playNextFromQueue() }
+
+        // 진행 바
+        seekProgress.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val dur = lastDurMs
+                if (dur > 0) {
+                    tvPos.text = YouTubeSearchParser.formatDuration((progress / 1000.0 * dur / 1000.0).toInt())
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) { seekingByUser = true }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                seekingByUser = false
+                val dur = lastDurMs
+                if (dur > 0 && seekBar != null) {
+                    val targetSec = seekBar.progress / 1000.0 * dur / 1000.0
+                    eval("seekTo(${String.format(Locale.US, "%.2f", targetSec)})")
+                }
+            }
+        })
+
+        // 검색
+        btnSearch.setOnClickListener { doSearch() }
+        etSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                doSearch()
+                true
+            } else false
+        }
+        chipTJ.setOnClickListener { toggleChip(SearchQuery.Chip.TJ) }
+        chipKY.setOnClickListener { toggleChip(SearchQuery.Chip.KY) }
+        chipMR.setOnClickListener { toggleChip(SearchQuery.Chip.MR) }
+        chipPop.setOnClickListener { toggleChip(SearchQuery.Chip.POP) }
+        btnAutoFilter.setOnClickListener {
+            autoFilter = !autoFilter
+            store.autoFilter = autoFilter
+            updateAutoFilterUi()
+            applyFilterToCurrentResults()
+        }
+        btnOpenWebSearch.setOnClickListener {
+            val query = lastQuery.ifBlank {
+                SearchQuery.buildQuery(etSearch.text.toString(), selectedChip, autoFilter)
+            }.ifBlank { etSearch.text.toString().trim() }
+            if (query.isBlank()) toast("검색어를 입력하세요") else openWebSearchDialog(query)
+        }
+        btnClearQueue.setOnClickListener { clearQueue() }
+        btnFavBack.setOnClickListener { showPage(Page.MAIN) }
+        btnRecentBack.setOnClickListener { showPage(Page.MAIN) }
+        btnClearRecent.setOnClickListener {
+            recent = LibraryLogic.clearRecent().toMutableList()
+            store.recent = recent
+            updateLibraryUi()
+            toast("최근 부른 곡을 비웠습니다")
+        }
+    }
+
+    private fun simpleSeek(onChange: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            if (fromUser) onChange(progress)
+        }
+
+        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+    }
+
+    // ---------------------------------------------------------------- UI 갱신
+    private fun updateAllUi() {
+        updateNavUi()
+        updateNowPlayingUi()
+        updatePlayPauseButton()
+        updateFavoriteButton()
+        updateAutoNextUi()
+        updateAutoFilterUi()
+        updateChipUi()
+        updateSpeedChips()
+        updateMicUi()
+        updateBtPill()
+        updateQueueUi()
+        updateLibraryUi()
+        updateNextBar()
+        val v = BuildConfig.VERSION_NAME
+        btnUpdate.text = if (sidebarCollapsed) "●" else "●  업데이트 확인 (v$v)"
+    }
+
+    private fun updateNavUi() {
+        if (sidebarCollapsed) {
+            navPlayer.text = "●"
+            navSearch.text = "●"
+            navQueue.text = "●"
+            navFavorites.text = "●"
+            navRecent.text = "●"
+        } else {
+            navPlayer.text = "● 노래방 화면"
+            navSearch.text = "● 유튜브 검색"
+            navQueue.text = "● 예약 목록 (${queue.size})"
+            navFavorites.text = "● 즐겨찾기 (${favorites.size})"
+            navRecent.text = "● 최근 부른 곡"
+        }
+        val activeBg = R.drawable.bg_nav_active
+        val idleBg = R.drawable.bg_nav_item
+        navPlayer.setBackgroundResource(if (currentPage == Page.MAIN) activeBg else idleBg)
+        navPlayer.setTextColor(if (currentPage == Page.MAIN) col(R.color.btn_primary_text) else col(R.color.text_body))
+        navSearch.setBackgroundResource(idleBg)
+        navSearch.setTextColor(col(R.color.text_body))
+        navQueue.setBackgroundResource(idleBg)
+        navQueue.setTextColor(col(R.color.text_body))
+        navFavorites.setBackgroundResource(if (currentPage == Page.FAVORITES) activeBg else idleBg)
+        navFavorites.setTextColor(if (currentPage == Page.FAVORITES) col(R.color.btn_primary_text) else col(R.color.text_body))
+        navRecent.setBackgroundResource(if (currentPage == Page.RECENT) activeBg else idleBg)
+        navRecent.setTextColor(if (currentPage == Page.RECENT) col(R.color.btn_primary_text) else col(R.color.text_body))
+    }
+
+    private fun updateNowPlayingUi() {
+        val song = currentSong
+        if (song == null) {
+            tvNowPlayingTag.text = "● 지금 재생 중"
+            tvNowPlayingTitle.text = getString(R.string.no_song)
+            tvSongTagBadge.text = "YouTube"
+            tvPos.text = "00:00"
+            tvDur.text = "00:00"
+            seekProgress.progress = 0
+            return
+        }
+        tvNowPlayingTag.text = if (song.channel.isNotBlank()) "● 지금 재생 중 · ${song.channel}" else "● 지금 재생 중"
+        tvNowPlayingTitle.text = song.title
+        tvSongTagBadge.text = song.tag.ifBlank { "YouTube" }
+        tvDur.text = if (song.durationSec > 0) song.durationLabel else "00:00"
+    }
+
+    private fun updatePlayPauseButton() {
+        btnPlayPause.text = if (currentSong != null && isPlaying) "일시정지" else "재생"
+    }
+
+    private fun updateFavoriteButton() {
+        val song = currentSong
+        val fav = song != null && LibraryLogic.isFavorite(favorites, song.videoId)
+        if (fav) {
+            btnFavorite.text = "★ 즐겨찾기"
+            btnFavorite.setBackgroundResource(R.drawable.bg_btn_blue)
+            btnFavorite.setTextColor(col(R.color.blue))
+        } else {
+            btnFavorite.text = "즐겨찾기"
+            btnFavorite.setBackgroundResource(R.drawable.bg_btn_secondary)
+            btnFavorite.setTextColor(col(R.color.btn_secondary_text))
+        }
+    }
+
+    private fun updateAutoNextUi() {
+        if (autoNext) {
+            btnAutoNext.text = "● 다음곡 자동재생 켜짐"
+            btnAutoNext.setBackgroundResource(R.drawable.bg_btn_green)
+            btnAutoNext.setTextColor(col(R.color.green))
+        } else {
+            btnAutoNext.text = "○ 다음곡 자동재생 꺼짐"
+            btnAutoNext.setBackgroundResource(R.drawable.bg_btn_secondary)
+            btnAutoNext.setTextColor(col(R.color.text_secondary))
+        }
+    }
+
+    private fun updateAutoFilterUi() {
+        if (autoFilter) {
+            btnAutoFilter.text = "● 반주 자동 필터"
+            btnAutoFilter.setBackgroundResource(R.drawable.bg_pill_green)
+            btnAutoFilter.setTextColor(col(R.color.green))
+        } else {
+            btnAutoFilter.text = "○ 반주 자동 필터"
+            btnAutoFilter.setBackgroundResource(R.drawable.bg_pill_gray)
+            btnAutoFilter.setTextColor(col(R.color.text_secondary))
+        }
+    }
+
+    private fun updateChipUi() {
+        val chips = listOf(
+            SearchQuery.Chip.TJ to chipTJ,
+            SearchQuery.Chip.KY to chipKY,
+            SearchQuery.Chip.MR to chipMR,
+            SearchQuery.Chip.POP to chipPop,
+        )
+        chips.forEach { (chip, view) ->
+            val selected = selectedChip == chip
+            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+            view.setTextColor(if (selected) col(R.color.btn_primary_text) else col(R.color.text_secondary))
+        }
+    }
+
+    private fun updateSpeedChips() {
+        speedChips.forEach { (value, view) ->
+            val selected = kotlin.math.abs(value - currentSpeed) < 0.001f
+            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+            view.setTextColor(if (selected) col(R.color.btn_primary_text) else col(R.color.text_secondary))
+            view.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+    }
+
+    private fun updateMicUi() {
+        val running = micEngine.isRunning
+        if (running) {
+            btnMicToggle.text = "● 마이크 켜짐"
+            btnMicToggle.setBackgroundResource(R.drawable.bg_btn_green)
+            btnMicToggle.setTextColor(col(R.color.green))
+        } else {
+            btnMicToggle.text = "● 마이크 꺼짐"
+            btnMicToggle.setBackgroundResource(R.drawable.bg_btn_secondary)
+            btnMicToggle.setTextColor(col(R.color.text_secondary))
+        }
+        btnMicTest.text = if (running) "테스트 중지" else "마이크 테스트"
+        refreshSettingsDialog()
+    }
+
+    private fun updateBtPill() {
+        val connected = try { micEngine.isBluetoothMicConnected() } catch (_: Exception) { false }
+        if (connected) {
+            pillBtMic.text = "● BT 마이크 연결됨"
+            pillBtMic.setBackgroundResource(R.drawable.bg_pill_green)
+            pillBtMic.setTextColor(col(R.color.green))
+        } else {
+            pillBtMic.text = "● BT 마이크 미연결"
+            pillBtMic.setBackgroundResource(R.drawable.bg_pill_amber)
+            pillBtMic.setTextColor(col(R.color.amber))
+        }
+    }
+
+    private fun updateQueueUi() {
+        queueAdapter?.submit(queue)
+        tvQueueTitle.text = "예약 목록 (${queue.size}곡)"
+        updateNextBar()
+        updateNavUi()
+    }
+
+    private fun updateLibraryUi() {
+        favoritesAdapter?.submit(favorites)
+        recentAdapter?.submit(recent)
+        tvFavTitle.text = "즐겨찾기 (${favorites.size})"
+        tvFavEmpty.visibility = if (favorites.isEmpty()) View.VISIBLE else View.GONE
+        tvRecentTitle.text = "최근 부른 곡 (${recent.size})"
+        tvRecentEmpty.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+        updateFavoriteButton()
+        updateNavUi()
+    }
+
+    private fun updateNextBar() {
+        val first = queue.firstOrNull()
+        if (first == null) {
+            tvNextTitle.text = getString(R.string.next_queue_empty)
+            tvNextSub.text = ""
+            return
+        }
+        tvNextTitle.text = "1. ${first.title}"
+        val rest = queue.drop(1).take(3).mapIndexed { i, s -> "${i + 2}. ${s.title}" }
+        tvNextSub.text = (listOf(first.subtitle()).filter { it.isNotBlank() } + rest).joinToString("  ·  ")
+    }
+
+    private fun applySidebarState() {
+        sidebar.layoutParams = sidebar.layoutParams.apply {
+            width = dp(if (sidebarCollapsed) 64 else 216)
+        }
+        sidebar.requestLayout()
+        brandTextBlock.visibility = if (sidebarCollapsed) View.GONE else View.VISIBLE
+        tvBrandSub.visibility = if (sidebarCollapsed) View.GONE else View.VISIBLE
+        tvMenuLabel.visibility = if (sidebarCollapsed) View.GONE else View.VISIBLE
+        tvSystemLabel.visibility = if (sidebarCollapsed) View.GONE else View.VISIBLE
+        btnSettingsMic.text = if (sidebarCollapsed) "●" else "●  설정 · 마이크"
+        btnFullscreen.text = if (sidebarCollapsed) "⛶" else getString(R.string.btn_fullscreen)
+        btnSidebarToggle.text = if (sidebarCollapsed) "›" else getString(R.string.btn_collapse)
+        val pad = dp(if (sidebarCollapsed) 6 else 12)
+        sidebar.setPadding(pad, dp(14), pad, dp(12))
+        val itemPad = dp(if (sidebarCollapsed) 0 else 12)
+        listOf<TextView>(navPlayer, navSearch, navQueue, navFavorites, navRecent).forEach {
+            it.setPadding(itemPad, 0, dp(4), 0)
+            it.gravity = if (sidebarCollapsed) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
+        }
+        listOf<TextView>(pillBtMic, btnUpdate).forEach {
+            it.setPadding(dp(if (sidebarCollapsed) 0 else 14), 0, dp(4), 0)
+            it.gravity = if (sidebarCollapsed) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
+        }
+        btnSettingsMic.gravity = if (sidebarCollapsed) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
+        updateNavUi()
+        updateBtPill()
+        val v = BuildConfig.VERSION_NAME
+        btnUpdate.text = if (sidebarCollapsed) "●" else "●  업데이트 확인 (v$v)"
+    }
+
+    private fun applyExpandedPlayer() {
+        sidebar.visibility = if (expandedPlayer) View.GONE else View.VISIBLE
+        rightPanel.visibility = if (expandedPlayer) View.GONE else View.VISIBLE
+        btnExpandPlayer.text = getString(if (expandedPlayer) R.string.restore_player else R.string.expand_player)
+    }
+
+    private fun showPage(page: Page) {
+        currentPage = page
+        pageMain.visibility = if (page == Page.MAIN) View.VISIBLE else View.GONE
+        pageFavorites.visibility = if (page == Page.FAVORITES) View.VISIBLE else View.GONE
+        pageRecent.visibility = if (page == Page.RECENT) View.VISIBLE else View.GONE
+        updateNavUi()
+    }
+
+    // ---------------------------------------------------------------- 재생
+    private fun playSong(song: Song, rememberPrevious: Boolean = true) {
+        val previous = currentSong
+        if (rememberPrevious && previous != null && previous.videoId != song.videoId) {
+            rememberPlayed(previous)
+        }
+        currentSong = song
+        hidePlayerError()
+        isPlaying = true
+        lastPosMs = 0.0
+        lastDurMs = song.durationSec * 1000.0
+        seekProgress.progress = 0
+        updateNowPlayingUi()
+        updatePlayPauseButton()
+        updateFavoriteButton()
+        eval("playVideo('${escapeJs(song.videoId)}')")
+        applyPlaybackSettings()
+        tvNowPlayingTag.text = "● 지금 재생 중" + if (song.channel.isNotBlank()) " · ${song.channel}" else ""
+    }
+
+    private fun applyPlaybackSettings() {
+        eval("setRate(${String.format(Locale.US, "%.2f", currentSpeed)})")
+        eval("setVolume(${store.accompanimentVolume})")
+    }
+
+    private fun togglePlayPause() {
+        val song = currentSong
+        if (song == null) {
+            toast("먼저 곡을 선택하세요")
+            return
+        }
+        if (isPlaying) {
+            eval("pause()")
+            isPlaying = false
+        } else {
+            eval("play()")
+            isPlaying = true
+        }
+        updatePlayPauseButton()
+    }
+
+    private fun playNextFromQueue() {
+        val (rest, next) = KaraokeQueue.popFirst(queue)
+        if (next == null) {
+            toast("예약된 곡이 없습니다. 검색 결과에서 '+ 예약'을 눌러 추가하세요.")
+            return
+        }
+        queue = rest.toMutableList()
+        store.queue = queue
+        updateQueueUi()
+        playSong(next, rememberPrevious = true)
+    }
+
+    private fun playPrevious() {
+        val (rest, prev) = LibraryLogic.popHistory(history)
+        if (prev == null) {
+            toast("이전 곡이 없습니다")
+            return
+        }
+        history = rest.toMutableList()
+        playSong(prev, rememberPrevious = false)
+    }
+
+    private fun rememberPlayed(song: Song) {
+        recent = LibraryLogic.addRecent(recent, song).toMutableList()
+        store.recent = recent
+        history = LibraryLogic.pushHistory(history, song).toMutableList()
+        updateLibraryUi()
+    }
+
+    private fun handlePlayerState(state: Int) {
+        when (state) {
+            PlayerState.PLAYING -> {
+                isPlaying = true
+                hidePlayerError()
+                updatePlayPauseButton()
+                val song = currentSong
+                tvNowPlayingTag.text = "● 지금 재생 중" + if (song != null && song.channel.isNotBlank()) " · ${song.channel}" else ""
+            }
+            PlayerState.PAUSED -> {
+                isPlaying = false
+                updatePlayPauseButton()
+            }
+            PlayerState.BUFFERING -> {
+                tvNowPlayingTag.text = "● 연결 중…"
+            }
+            PlayerState.ENDED -> {
+                isPlaying = false
+                updatePlayPauseButton()
+                onSongEnded()
+            }
+        }
+    }
+
+    private fun onSongEnded() {
+        val finished = currentSong
+        if (finished != null) rememberPlayed(finished)
+        if (!autoNext) {
+            currentSong = null
+            updateNowPlayingUi()
+            return
+        }
+        val (rest, next) = KaraokeQueue.popFirst(queue)
+        if (next != null) {
+            queue = rest.toMutableList()
+            store.queue = queue
+            updateQueueUi()
+            playSong(next, rememberPrevious = false)
+        } else {
+            currentSong = null
+            isPlaying = false
+            updateNowPlayingUi()
+            updatePlayPauseButton()
+            updateFavoriteButton()
+            tvNowPlayingTag.text = "● 재생 완료 — 예약된 곡이 없습니다"
+        }
+    }
+
+    private fun updateProgress(posMs: Double, durMs: Double) {
+        if (posMs < 0 || !posMs.isFinite()) return
+        lastPosMs = posMs
+        if (durMs > 0 && durMs.isFinite()) lastDurMs = durMs
+        if (seekingByUser) return
+        tvPos.text = YouTubeSearchParser.formatDuration((posMs / 1000.0).toInt())
+        if (lastDurMs > 0) {
+            tvDur.text = YouTubeSearchParser.formatDuration((lastDurMs / 1000.0).toInt())
+            val p = ((posMs / lastDurMs) * 1000.0).toInt().coerceIn(0, 1000)
+            if (p != lastProgressProgress) {
+                lastProgressProgress = p
+                seekProgress.progress = p
+            }
+        }
+    }
+
+    private fun handlePlayerError(code: Int) {
+        val song = currentSong
+        when (code) {
+            101, 150 -> showPlayerError(
+                "이 영상은 YouTube 임베드 재생이 제한되어 있습니다.",
+                "'${song?.title ?: "선택한 곡"}'은(는) YouTube 정책상 앱 안에서 재생할 수 없습니다. 다른 검색 결과를 선택하거나 YouTube에서 열어 주세요."
+            )
+            100 -> showPlayerError(
+                "영상을 찾을 수 없습니다.",
+                "삭제되었거나 비공개 영상입니다. 다른 검색 결과를 선택해 주세요."
+            )
+            else -> showPlayerError(
+                "YouTube 재생 중 오류가 발생했습니다 (코드 $code).",
+                "다른 검색 결과를 선택하거나 YouTube에서 열어 주세요."
+            )
+        }
+    }
+
+    private fun handleBridgeError(code: Int) {
+        showPlayerError(
+            "YouTube 플레이어를 불러오지 못했습니다.",
+            "네트워크 연결을 확인한 뒤 다시 시도해 주세요. (코드 $code)"
+        )
+    }
+
+    private fun showPlayerError(title: String, detail: String) {
+        tvPlayerError.text = title
+        tvPlayerErrorDetail.text = detail
+        playerErrorOverlay.visibility = View.VISIBLE
+        isPlaying = false
+        updatePlayPauseButton()
+    }
+
+    private fun hidePlayerError() {
+        playerErrorOverlay.visibility = View.GONE
+    }
+
+    private fun openCurrentOnYouTube() {
+        val song = currentSong
+        if (song == null) {
+            toast("재생 중인 곡이 없습니다")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${song.videoId}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (e: Exception) {
+            toast("YouTube를 열 수 있는 앱이 없습니다: https://www.youtube.com/watch?v=${song.videoId}")
+        }
+    }
+
+    private fun toggleCurrentFavorite() {
+        val song = currentSong
+        if (song == null) {
+            toast("먼저 곡을 선택하세요")
+            return
+        }
+        val updated = LibraryLogic.toggleFavorite(favorites, song)
+        val added = updated.size > favorites.size
+        favorites = updated.toMutableList()
+        store.favorites = favorites
+        updateLibraryUi()
+        toast(if (added) "즐겨찾기에 추가했습니다" else "즐겨찾기에서 제거했습니다")
+    }
+
+    private fun removeFavorite(song: Song) {
+        favorites = LibraryLogic.removeFavorite(favorites, song.videoId).toMutableList()
+        store.favorites = favorites
+        updateLibraryUi()
+    }
+
+    private fun removeRecent(song: Song) {
+        recent = recent.filterNot { it.videoId == song.videoId }.toMutableList()
+        store.recent = recent
+        updateLibraryUi()
+    }
+
+    private fun setSpeed(value: Float) {
+        currentSpeed = value.coerceIn(0.8f, 1.2f)
+        store.speed = currentSpeed
+        updateSpeedChips()
+        eval("setRate(${String.format(Locale.US, "%.2f", currentSpeed)})")
+    }
+
+    // ---------------------------------------------------------------- 예약 목록
+    private fun addToQueue(song: Song) {
+        val updated = KaraokeQueue.add(queue, song)
+        if (updated.size == queue.size) {
+            toast(if (KaraokeQueue.contains(queue, song.videoId)) "이미 예약 목록에 있습니다" else "예약 목록이 가득 찼습니다 (최대 ${KaraokeQueue.MAX_QUEUE}곡)")
+            return
+        }
+        queue = updated.toMutableList()
+        store.queue = queue
+        updateQueueUi()
+        toast("예약 목록에 추가: ${song.title}")
+    }
+
+    private fun moveQueueUp(index: Int) {
+        val updated = KaraokeQueue.moveUp(queue, index)
+        if (updated === queue) return
+        queue = updated.toMutableList()
+        store.queue = queue
+        updateQueueUi()
+    }
+
+    private fun removeFromQueue(index: Int) {
+        queue = KaraokeQueue.removeAt(queue, index).toMutableList()
+        store.queue = queue
+        updateQueueUi()
+    }
+
+    private fun clearQueue() {
+        if (queue.isEmpty()) {
+            toast("예약 목록이 이미 비어 있습니다")
+            return
+        }
+        queue = KaraokeQueue.clear(queue).toMutableList()
+        store.queue = queue
+        updateQueueUi()
+        toast("예약 목록을 비웠습니다")
+    }
+
+    // ---------------------------------------------------------------- 검색
+    private fun toggleChip(chip: SearchQuery.Chip) {
+        selectedChip = if (selectedChip == chip) null else chip
+        store.selectedChip = (selectedChip ?: SearchQuery.Chip.TJ).name
+        updateChipUi()
+        if (etSearch.text.toString().isNotBlank() && rawResults.isNotEmpty()) {
+            // 칩이 바뀌면 같은 검색어로 다시 검색한다
+            doSearch()
+        }
+    }
+
+    private fun doSearch() {
+        val raw = etSearch.text.toString().trim()
+        if (raw.isBlank()) {
+            toast("검색어를 입력하세요")
+            return
+        }
+        if (searchInFlight) return
+        val query = SearchQuery.buildQuery(raw, selectedChip, autoFilter)
+        lastQuery = query
+        searchInFlight = true
+        val seq = ++searchSeq
+        showSearchStatus("'$query' 검색 중…", showWebButton = false)
+        btnSearch.isEnabled = false
+
+        executor.execute {
+            try {
+                val songs = YouTubeSearchClient.search(query)
+                runOnUiThread {
+                    if (seq != searchSeq) return@runOnUiThread
+                    searchInFlight = false
+                    btnSearch.isEnabled = true
+                    rawResults = songs
+                    applyFilterToCurrentResults()
+                    if (songs.isEmpty()) {
+                        showSearchStatus("검색 결과가 없습니다. 검색어를 바꾸거나 'YouTube에서 열기'로 직접 찾아보세요.", showWebButton = true)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (seq != searchSeq) return@runOnUiThread
+                    searchInFlight = false
+                    btnSearch.isEnabled = true
+                    rawResults = emptyList()
+                    applyFilterToCurrentResults()
+                    showSearchStatus("YouTube 검색을 불러오지 못했습니다. 네트워크를 확인하거나 'YouTube에서 열기'로 직접 찾아보세요.", showWebButton = true)
+                }
+            }
+        }
+    }
+
+    private fun applyFilterToCurrentResults() {
+        val filtered = SearchQuery.filterResults(rawResults, autoFilter)
+        resultsAdapter?.submit(filtered)
+        tvResultsCount.text = if (filtered.size == rawResults.size) {
+            "검색 결과 (${filtered.size})"
+        } else {
+            "검색 결과 (${filtered.size}) · 원본 ${rawResults.size}개에서 필터"
+        }
+        if (rawResults.isNotEmpty() && filtered.isEmpty()) {
+            showSearchStatus("반주 자동 필터로 모든 결과가 걸러졌습니다. 필터를 끄거나 'YouTube에서 열기'를 눌러 보세요.", showWebButton = true)
+        } else if (rawResults.isNotEmpty()) {
+            hideSearchStatus()
+        }
+    }
+
+    private fun showSearchStatus(message: String, showWebButton: Boolean) {
+        tvSearchStatus.visibility = View.VISIBLE
+        tvSearchStatus.text = message
+        btnOpenWebSearch.visibility = if (showWebButton) View.VISIBLE else View.GONE
+    }
+
+    private fun hideSearchStatus() {
+        tvSearchStatus.visibility = View.GONE
+        btnOpenWebSearch.visibility = View.GONE
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openWebSearchDialog(query: String) {
+        try { webSearchDialog?.dismiss() } catch (_: Exception) {}
+        val dialog = Dialog(this, R.style.Theme_PickleKaraoke_Dialog)
+        dialog.setContentView(R.layout.dialog_websearch)
+        val title = dialog.findViewById<TextView>(R.id.tvWebSearchTitle)
+        val btnClose = dialog.findViewById<TextView>(R.id.btnCloseWebSearch)
+        val web = dialog.findViewById<WebView>(R.id.webSearchFallback)
+        title.text = "YouTube 검색 · $query"
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+            userAgentString = YouTubeSearchClient.USER_AGENT
+        }
+        web.setBackgroundColor(0xFF0D0F12.toInt())
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                val videoId = extractVideoId(uri)
+                if (videoId != null) {
+                    runOnUiThread { onWebSearchVideoPicked(videoId) }
+                    return true
+                }
+                val host = uri.host.orEmpty()
+                return !(host.contains("youtube.com") || host.contains("youtu.be") || host.contains("google.com"))
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                if (url == null) return
+                val videoId = extractVideoId(Uri.parse(url))
+                if (videoId != null) runOnUiThread { onWebSearchVideoPicked(videoId) }
+            }
+        }
+        btnClose.setOnClickListener { dialog.dismiss() }
+        dialog.setOnDismissListener {
+            try { web.stopLoading() } catch (_: Exception) {}
+            if (webSearchDialog === dialog) {
+                webSearchDialog = null
+                webSearchView = null
+            }
+        }
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        web.loadUrl("https://m.youtube.com/results?search_query=$encoded")
+        webSearchDialog = dialog
+        webSearchView = web
+        dialog.show()
+        dialog.window?.let { w ->
+            val dm = resources.displayMetrics
+            w.setLayout((dm.widthPixels * 0.72).toInt().coerceAtLeast(dp(420)), (dm.heightPixels * 0.88).toInt())
+        }
+    }
+
+    private fun onWebSearchVideoPicked(videoId: String) {
+        try { webSearchDialog?.dismiss() } catch (_: Exception) {}
+        if (videoId.length < 6) return
+        val title = "YouTube에서 선택한 영상"
+        val song = Song(
+            videoId = videoId,
+            title = title,
+            channel = "YouTube",
+            durationSec = 0,
+            thumbnailUrl = String.format(Locale.US, YouTubeSearchParser.THUMBNAIL_URL_TEMPLATE, videoId),
+        )
+        playSong(song)
+    }
+
+    private fun extractVideoId(uri: Uri): String? {
+        val host = uri.host.orEmpty().lowercase(Locale.US)
+        val path = uri.path.orEmpty()
+        if (host.contains("youtu.be")) {
+            val id = path.trim('/').substringBefore('/')
+            if (id.length >= 6) return id
+        }
+        if (host.contains("youtube.com")) {
+            if (path.startsWith("/watch")) {
+                val v = uri.getQueryParameter("v")
+                if (!v.isNullOrBlank() && v.length >= 6) return v
+            }
+            if (path.startsWith("/shorts/")) {
+                val id = path.removePrefix("/shorts/").substringBefore('/')
+                if (id.length >= 6) return id
+            }
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------- 마이크 / 설정
+    private fun applyMicParams() {
+        micEngine.micGain = MicEchoEngine.micVolumeToGain(store.micVolume)
+        micEngine.echoWet = MicEchoEngine.echoStrengthToWet(store.echoStrength)
+    }
+
+    private fun hasPermission(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestPermissionAndStartMic() {
+        val needed = mutableListOf<String>()
+        if (!hasPermission(Manifest.permission.RECORD_AUDIO)) needed.add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
+            needed.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        if (needed.isNotEmpty()) {
+            toast("마이크 사용을 위해 '마이크'와 '주변 기기(블루투스)' 권한을 허용해 주세요")
+            micPermissionLauncher.launch(needed.toTypedArray())
+        } else {
+            startMicEngine()
+        }
+    }
+
+    private fun startMicEngine() {
+        applyMicParams()
+        val ok = micEngine.start()
+        if (!ok) micTestMode = false
+        updateMicUi()
+        updateBtPill()
+    }
+
+    private fun toggleMic() {
+        if (micEngine.isRunning) {
+            micTestMode = false
+            micEngine.stop()
+        } else {
+            micTestMode = false
+            requestPermissionAndStartMic()
+        }
+    }
+
+    private fun toggleMicTest() {
+        if (micEngine.isRunning) {
+            micTestMode = false
+            micEngine.stop()
+        } else {
+            micTestMode = true
+            requestPermissionAndStartMic()
+        }
+    }
+
+    private fun handleMicEvent(message: String) {
+        when {
+            message == "started" -> {
+                updateMicUi()
+                updateBtPill()
+                if (micTestMode) toast("마이크 테스트 중 — 태블릿 스피커로 소리가 나는지 확인하세요")
+            }
+            message == "stopped" -> {
+                micTestMode = false
+                updateMicUi()
+                updateBtPill()
+            }
+            message.startsWith("error:") -> {
+                micTestMode = false
+                toast(message.removePrefix("error:"))
+                updateMicUi()
+                updateBtPill()
+            }
+        }
+    }
+
+    private fun showSettingsDialog() {
+        try { settingsDialog?.dismiss() } catch (_: Exception) {}
+        val dialog = Dialog(this, R.style.Theme_PickleKaraoke_Dialog)
+        dialog.setContentView(R.layout.dialog_settings)
+        dlgMicState = dialog.findViewById(R.id.tvDialogMicState)
+        dlgEngineInfo = dialog.findViewById(R.id.tvEngineInfo)
+        dlgOutputs = dialog.findViewById(R.id.tvOutputsList)
+        dlgInputInfo = dialog.findViewById(R.id.tvInputInfo)
+        dlgMicTest = dialog.findViewById(R.id.btnDialogMicTest)
+        dialog.findViewById<TextView>(R.id.btnDialogBluetoothSettings).setOnClickListener {
+            openBluetoothSettings()
+        }
+        dlgMicTest?.setOnClickListener { toggleMicTest() }
+        dialog.findViewById<TextView>(R.id.btnCloseSettings).setOnClickListener { dialog.dismiss() }
+        dialog.setOnDismissListener {
+            if (settingsDialog === dialog) settingsDialog = null
+            dlgMicState = null
+            dlgEngineInfo = null
+            dlgOutputs = null
+            dlgInputInfo = null
+            dlgMicTest = null
+        }
+        settingsDialog = dialog
+        dialog.show()
+        dialog.window?.let { w ->
+            val dm = resources.displayMetrics
+            w.setLayout((dm.widthPixels * 0.5).toInt().coerceIn(dp(380), dp(620)), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        refreshSettingsDialog()
+    }
+
+    private fun refreshSettingsDialog() {
+        if (settingsDialog == null) return
+        val running = micEngine.isRunning
+        val bt = try { micEngine.isBluetoothMicConnected() } catch (_: Exception) { false }
+        val outputs = try { micEngine.audioOutputs() } catch (_: Exception) { emptyList() }
+        dlgMicState?.text = if (running) {
+            "마이크 엔진: 작동 중 · ${micEngine.inputName} · ${micEngine.sampleRate}Hz · 마이크 ${store.micVolume}% · 에코 ${store.echoStrength}%"
+        } else {
+            "마이크 엔진: 중지됨"
+        }
+        dlgMicState?.setTextColor(col(if (running) R.color.green else R.color.text_secondary))
+        dlgMicTest?.text = if (running) "마이크 테스트 중지" else "마이크 테스트 시작"
+        dlgMicTest?.setBackgroundResource(if (running) R.drawable.bg_btn_amber else R.drawable.bg_btn_green)
+        dlgMicTest?.setTextColor(col(if (running) R.color.amber else R.color.green))
+        dlgOutputs?.text = if (outputs.isEmpty()) "• 출력 장치를 찾지 못했습니다"
+        else outputs.joinToString("\n") { "• $it" }
+        dlgInputInfo?.text = if (bt) "입력 장치: Bluetooth SCO 마이크 연결됨 — 마이크를 켜면 Bluetooth 마이크로 입력합니다"
+        else "입력 장치: Bluetooth 마이크 미연결 — 마이크를 켜면 내장 마이크로 입력합니다"
+        dlgEngineInfo?.text =
+            "마이크 엔진 모드: Bluetooth SCO (VOICE_COMMUNICATION) · 44.1kHz 모노 · 110ms 에코 딜레이 · AudioTrack 저지연 모드 선호\n" +
+                "일반 Bluetooth SCO는 약 0.1~0.3초 지연이 있고, 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커가 없는 블루투스 마이크의 소리는 태블릿 스피커로 출력됩니다. 마이크와 스피커가 가까우면 하울링이 생길 수 있으니 볼륨을 낮추세요."
+    }
+
+    private fun openBluetoothSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e2: Exception) {
+                toast("블루투스 설정 화면을 열 수 없습니다")
+            }
+        }
+    }
+
+    private fun showHowlingDialog() {
+        AlertDialog.Builder(this, R.style.Theme_PickleKaraoke_Dialog)
+            .setTitle(R.string.howling_title)
+            .setMessage(R.string.howling_message)
+            .setPositiveButton("확인", null)
+            .show()
+    }
+
+    // ---------------------------------------------------------------- 전체화면
+    private fun toggleImmersive() {
+        immersive = !immersive
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (immersive) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            btnFullscreen.text = if (sidebarCollapsed) "⛶" else "전체화면 끄기"
+            toast("전체화면 모드 — 화면 위쪽을 밀면 시스템 바가 잠깐 나타납니다")
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            btnFullscreen.text = if (sidebarCollapsed) "⛶" else getString(R.string.btn_fullscreen)
+        }
+    }
+
+    // ---------------------------------------------------------------- 업데이트
+    private fun checkForUpdates() {
+        if (updating) return
+        updating = true
+        btnUpdate.text = if (sidebarCollapsed) "●" else "●  업데이트 확인 중…"
+        Thread {
+            try {
+                val release = AppUpdater.fetchLatestRelease()
+                runOnUiThread {
+                    updating = false
+                    restoreUpdateButton()
+                    if (AppUpdater.isNewer(release.tagName, BuildConfig.VERSION_NAME)) {
+                        showUpdateConfirmDialog(release)
+                    } else {
+                        AlertDialog.Builder(this, R.style.Theme_PickleKaraoke_Dialog)
+                            .setTitle("업데이트 확인")
+                            .setMessage(
+                                "현재 최신 버전입니다.\n" +
+                                    "설치된 버전: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\n" +
+                                    "최신 릴리스: ${release.tagName}"
+                            )
+                            .setPositiveButton("확인", null)
+                            .show()
+                    }
+                }
+            } catch (e: AppUpdater.UpdaterException) {
+                runOnUiThread {
+                    updating = false
+                    restoreUpdateButton()
+                    showMessageDialog("업데이트 확인 실패", e.userMessage)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    updating = false
+                    restoreUpdateButton()
+                    showMessageDialog("업데이트 확인 실패", "업데이트 정보를 확인하지 못했습니다: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+        }.start()
+    }
+
+    private fun restoreUpdateButton() {
+        val v = BuildConfig.VERSION_NAME
+        btnUpdate.text = if (sidebarCollapsed) "●" else "●  업데이트 확인 (v$v)"
+    }
+
+    private fun showUpdateConfirmDialog(release: AppUpdater.ReleaseInfo) {
+        val sizeMb = String.format(Locale.US, "%.1f MB", release.asset.size / 1024.0 / 1024.0)
+        val sha = release.sha256?.let { "${it.take(16)}…${it.takeLast(8)}" } ?: "릴리스 본문에 해시 없음"
+        AlertDialog.Builder(this, R.style.Theme_PickleKaraoke_Dialog)
+            .setTitle("새 버전 ${release.tagName}")
+            .setMessage(
+                "현재 버전: v${BuildConfig.VERSION_NAME}\n" +
+                    "릴리스: ${release.title.ifBlank { release.tagName }}\n" +
+                    "APK: ${release.asset.name} ($sizeMb)\n" +
+                    "SHA-256: $sha\n\n" +
+                    "다운로드 후 SHA-256 해시를 검증하고 시스템 설치 화면을 엽니다.\n" +
+                    "같은 서명 키로 서명되어 기존 곡 목록·설정을 유지한 채 덮어쓰기 설치됩니다."
+            )
+            .setPositiveButton("다운로드 및 설치") { _, _ -> startUpdateDownload(release) }
+            .setNegativeButton("나중에", null)
+            .show()
+    }
+
+    private fun startUpdateDownload(release: AppUpdater.ReleaseInfo) {
+        updating = true
+        btnUpdate.text = if (sidebarCollapsed) "●" else "●  업데이트 다운로드 중…"
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+        }
+        val container = FrameLayout(this).apply {
+            val pad = dp(22)
+            setPadding(pad, dp(8), pad, 0)
+            addView(progressBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val progressDialog = AlertDialog.Builder(this, R.style.Theme_PickleKaraoke_Dialog)
+            .setTitle("업데이트 다운로드")
+            .setMessage("${release.asset.name} 내려받는 중…")
+            .setView(container)
+            .setCancelable(false)
+            .show()
+
+        Thread {
+            try {
+                val file = AppUpdater.downloadApk(this, release) { done, total ->
+                    val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
+                    runOnUiThread {
+                        progressBar.progress = pct
+                        progressDialog.setMessage("${release.asset.name} 내려받는 중… ${pct}% (${done / 1024}KB / ${total / 1024}KB)")
+                    }
+                }
+                val actual = AppUpdater.Sha256.ofFile(file)
+                when (val verify = AppUpdater.verify(release.sha256, actual)) {
+                    is AppUpdater.VerifyResult.Verified -> runOnUiThread {
+                        progressDialog.dismiss()
+                        updating = false
+                        restoreUpdateButton()
+                        when (val result = AppUpdater.installApk(this, file)) {
+                            is AppUpdater.InstallResult.InstallerOpened ->
+                                toast("SHA-256 검증 통과 — 설치 화면에서 '설치'를 눌러 주세요")
+                            is AppUpdater.InstallResult.NeedUnknownSourcesPermission ->
+                                showMessageDialog(
+                                    "설치 권한 필요",
+                                    "'알 수 없는 앱 설치' 화면이 열렸습니다. 피클 노래방을 허용한 뒤 업데이트 확인을 다시 눌러 주세요."
+                                )
+                            is AppUpdater.InstallResult.Failed ->
+                                showMessageDialog("설치 화면 열기 실패", result.reason)
+                        }
+                    }
+                    is AppUpdater.VerifyResult.Mismatch -> runOnUiThread {
+                        progressDialog.dismiss()
+                        file.delete()
+                        updating = false
+                        restoreUpdateButton()
+                        showMessageDialog("SHA-256 검증 실패", AppUpdater.HASH_MISMATCH_MESSAGE)
+                    }
+                    is AppUpdater.VerifyResult.MissingHash -> runOnUiThread {
+                        progressDialog.dismiss()
+                        file.delete()
+                        updating = false
+                        restoreUpdateButton()
+                        showMessageDialog("설치 중단", AppUpdater.MISSING_HASH_MESSAGE)
+                    }
+                }
+            } catch (e: AppUpdater.UpdaterException) {
+                runOnUiThread {
+                    progressDialog.dismiss()
+                    updating = false
+                    restoreUpdateButton()
+                    showMessageDialog("업데이트 실패", e.userMessage)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progressDialog.dismiss()
+                    updating = false
+                    restoreUpdateButton()
+                    showMessageDialog("업데이트 실패", "업데이트 중 오류가 발생했습니다: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+        }.start()
+    }
+
+    private fun showMessageDialog(title: String, message: String) {
+        try {
+            AlertDialog.Builder(this, R.style.Theme_PickleKaraoke_Dialog)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("확인", null)
+                .show()
+        } catch (_: Exception) {}
+    }
+
+    // ---------------------------------------------------------------- 도우미
+    private fun col(resId: Int): Int = ContextCompat.getColor(this, resId)
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun escapeJs(value: String): String =
+        value.replace("\\", "\\\\").replace("'", "\\'")
+
+    private object PlayerState {
+        const val ENDED = 0
+        const val PLAYING = 1
+        const val PAUSED = 2
+        const val BUFFERING = 3
+        const val CUED = 5
+    }
+}

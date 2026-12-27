@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 내 업데이트로 내려받은 APK를 설치 화면에 넘기기 위한 FileProvider 경로 -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path
+        name="updates_files"
+        path="updates/" />
+    <cache-path
+        name="updates_cache"
+        path="updates/" />
+</paths>

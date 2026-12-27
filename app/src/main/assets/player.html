@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pickle Karaoke Player</title>
+<style>
+    html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%;
+        background: #0D0F12; overflow: hidden;
+    }
+    #youtube-player { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #hint {
+        position: absolute; left: 0; right: 0; top: 44%;
+        text-align: center; color: #8B929E;
+        font: 500 16px -apple-system, "Roboto", sans-serif;
+        pointer-events: none;
+    }
+</style>
+</head>
+<body>
+<div id="hint">노래를 선택하면 이곳에서 재생됩니다</div>
+<div id="youtube-player"></div>
+<script>
+    var player = null;
+    var ready = false;
+    var pendingId = null;
+    var apiTimer = null;
+
+    function bridge(name, a, b) {
+        try {
+            if (window.AndroidBridge && typeof AndroidBridge[name] === 'function') {
+                if (arguments.length >= 3) AndroidBridge[name](a, b);
+                else if (arguments.length === 2) AndroidBridge[name](a);
+                else AndroidBridge[name]();
+            }
+        } catch (e) {}
+    }
+
+    var tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    var firstScriptTag = document.getElementsByTagName('script')[0];
+    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+    apiTimer = setTimeout(function () {
+        if (!player) {
+            bridge('onBridgeError', -999);
+        }
+    }, 12000);
+
+    function onYouTubeIframeAPIReady() {
+        if (apiTimer) { clearTimeout(apiTimer); apiTimer = null; }
+        player = new YT.Player('youtube-player', {
+            width: '100%',
+            height: '100%',
+            playerVars: {
+                'playsinline': 1,
+                'controls': 1,
+                'rel': 0,
+                'modestbranding': 1,
+                'enablejsapi': 1,
+                'iv_load_policy': 3,
+                'fs': 0
+            },
+            events: {
+                'onReady': onPlayerReady,
+                'onStateChange': onPlayerStateChange,
+                'onError': onPlayerError
+            }
+        });
+    }
+
+    function onPlayerReady() {
+        ready = true;
+        bridge('onPlayerReady');
+        if (pendingId) {
+            var id = pendingId;
+            pendingId = null;
+            hideHint();
+            player.loadVideoById(id);
+        }
+    }
+
+    function hideHint() {
+        var h = document.getElementById('hint');
+        if (h) h.style.display = 'none';
+    }
+
+    function playVideo(videoId, title) {
+        hideHint();
+        if (ready && player) {
+            player.loadVideoById(videoId);
+        } else {
+            pendingId = videoId;
+        }
+    }
+
+    function play() { if (ready && player) player.playVideo(); }
+    function pause() { if (ready && player) player.pauseVideo(); }
+    function seekTo(seconds) { if (ready && player) player.seekTo(seconds, true); }
+    function setRate(rate) { if (ready && player) { try { player.setPlaybackRate(rate); } catch (e) {} } }
+    function setVolume(percent) { if (ready && player) { try { player.setVolume(percent); } catch (e) {} } }
+    function getTime() { try { return ready && player ? player.getCurrentTime() : 0; } catch (e) { return 0; } }
+    function getDuration() { try { return ready && player ? player.getDuration() : 0; } catch (e) { return 0; } }
+
+    function onPlayerStateChange(e) {
+        bridge('onPlayerState', e.data);
+        if (e.data === 1) {
+            bridge('onProgress', Math.round(getTime() * 1000), Math.round(getDuration() * 1000));
+        }
+    }
+
+    function onPlayerError(e) {
+        bridge('onPlayerError', e.data);
+    }
+
+    setInterval(function () {
+        if (ready && player) {
+            try {
+                var st = player.getPlayerState();
+                if (st === 1 || st === 2) {
+                    bridge('onProgress', Math.round(player.getCurrentTime() * 1000), Math.round(player.getDuration() * 1000));
+                }
+            } catch (e) {}
+        }
+    }, 500);
+</script>
+</body>
+</html>
