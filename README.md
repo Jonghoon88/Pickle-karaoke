@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.0
+# 피클 노래방 (Pickle Karaoke) v1.0.1
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,23 +6,28 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.0"`, `versionCode = 1`
+- **버전**: `versionName = "1.0.1"`, `versionCode = 2`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.0` → `PickleKaraoke-v1.0.0-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.1` → `PickleKaraoke-v1.0.1-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## v1.0.1 변경 사항
+- **YouTube 오류 코드 153(Video player configuration error) 수정**: `player.html`을 `file://` 대신 `loadDataWithBaseURL("https://com.pickle.karaoke", …)`로 로드해 WebView가 임베드 요청에 `HTTP Referer`를 보내도록 했습니다.
+- `player.html`에 `<meta name="referrer" content="strict-origin-when-cross-origin">`와 `playerVars`의 `origin` · `widget_referrer`(`https://com.pickle.karaoke`)를 추가했습니다.
+- 이전 버전(v1.0.0, versionCode 1)과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## 기능
 
 ### 왼쪽 사이드바 (펼침 216dp / 접힘 64dp, 접기·펼치기 상태 저장)
 - 브랜드: `피클 노래방` / `1920x1080 · YouTube`
 - 메뉴: `노래방 화면` · `유튜브 검색` · `예약 목록 (N)` · `즐겨찾기 (N)` · `최근 부른 곡`
-- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`업데이트 확인 (v1.0.0)` 단일 알약**(사이드바 하단에 하나만) · `전체화면 모드`
+- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`업데이트 확인 (v1.0.1)` 단일 알약**(사이드바 하단에 하나만) · `전체화면 모드`
 
 ### 중앙 YouTube 노래방 플레이어
-- `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시
+- `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시 (`loadDataWithBaseURL("https://com.pickle.karaoke", …)` + `strict-origin-when-cross-origin` referrer + `origin`으로 오류 153 방지)
 - Row 1: `처음부터` · `이전곡` · `일시정지/재생` · `다음곡 (우선예약)` · `즐겨찾기` · `다음곡 자동재생` 토글
 - Row 2(마이크 바): `마이크 켜짐/꺼짐` · `마이크 볼륨`(0~100%) · `에코 강도`(0~100%) · `마이크 테스트`
 - Row 3: `재생 속도`(0.8x~1.2x) · `반주 음량`(0~100%) · `하울링 주의 안내`
@@ -63,9 +68,9 @@ JAVA_HOME=/workspace/.tool/jdk gradle :app:testDebugUnitTest :app:assembleDebug 
 
 ## 설치
 
-1. GitHub Releases `v1.0.0`에서 `PickleKaraoke-v1.0.0-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
+1. GitHub Releases `v1.0.1`에서 `PickleKaraoke-v1.0.1-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
 2. 앱 실행 → 마이크를 쓰려면 `마이크` · `주변 기기(블루투스)` 권한 허용, 블루투스 마이크는 시스템 블루투스 설정에서 페어링
-3. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.0)` → `다운로드 및 설치`
+3. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.1)` → `다운로드 및 설치`
 
 ## 단위 테스트
 

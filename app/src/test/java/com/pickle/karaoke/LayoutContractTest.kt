@@ -40,8 +40,8 @@ class LayoutContractTest {
         assertTrue(gradle.contains("compileSdk 34"))
         assertTrue(gradle.contains("minSdk 26"))
         assertTrue(gradle.contains("targetSdk 34"))
-        assertTrue(gradle.contains("versionCode 1"))
-        assertTrue(Regex("versionName\\s+\"1\\.0\\.0\"").containsMatchIn(gradle))
+        assertTrue(gradle.contains("versionCode 2"))
+        assertTrue(Regex("versionName\\s+\"1\\.0\\.1\"").containsMatchIn(gradle))
     }
 
     @Test
@@ -68,8 +68,8 @@ class LayoutContractTest {
     fun updateButtonExistsOnlyOnceAndLivesInSidebar() {
         val layout = read("src/main/res/layout/activity_main.xml")
         assertEquals(1, occurrences(layout, "android:id=\"@+id/btnUpdate\""))
-        assertEquals(1, occurrences(layout, "업데이트 확인 (v1.0.0)"))
-        assertEquals(0, occurrences(layout, "업데이트 확인 (").let { if (occurrences(layout, "업데이트 확인 (v1.0.0)") == 1) 0 else 1 })
+        assertEquals(1, occurrences(layout, "업데이트 확인 (v1.0.1)"))
+        assertEquals(0, occurrences(layout, "업데이트 확인 (").let { if (occurrences(layout, "업데이트 확인 (v1.0.1)") == 1) 0 else 1 })
         // 사이드바 LinearLayout 안에 btnUpdate가 있다
         val sidebarStart = layout.indexOf("android:id=\"@+id/sidebar\"")
         val centerStart = layout.indexOf("android:id=\"@+id/centerColumn\"")
@@ -126,7 +126,7 @@ class LayoutContractTest {
         val strings = read("src/main/res/values/strings.xml")
         for (label in listOf(
             "피클 노래방", "1920x1080 · YouTube", "노래방 화면", "유튜브 검색", "예약 목록", "즐겨찾기", "최근 부른 곡",
-            "설정 · 마이크", "BT 마이크 연결됨", "BT 마이크 미연결", "업데이트 확인 (v1.0.0)", "전체화면 모드",
+            "설정 · 마이크", "BT 마이크 연결됨", "BT 마이크 미연결", "업데이트 확인 (v1.0.1)", "전체화면 모드",
             "TJ 노래방", "금영", "MR", "팝송", "반주 자동 필터",
             "마이크 테스트", "하울링 주의 안내", "하울링 · 지연 주의 안내", "블루투스 설정 열기",
             "예약곡 먼저 재생", "바로 다음 예약곡",
@@ -220,9 +220,9 @@ class LayoutContractTest {
     @Test
     fun readmeDocumentsVersionAndBuild() {
         val readme = read("../README.md")
-        assertTrue(readme.contains("v1.0.0"))
+        assertTrue(readme.contains("v1.0.1"))
         assertTrue(readme.contains("com.pickle.karaoke"))
-        assertTrue(readme.contains("PickleKaraoke-v1.0.0-dark.apk") || readme.contains("PickleKaraoke-v1.0.0"))
+        assertTrue(readme.contains("PickleKaraoke-v1.0.1-dark.apk") || readme.contains("PickleKaraoke-v1.0.1"))
     }
 
     @Test
@@ -240,11 +240,23 @@ class LayoutContractTest {
         val gitignore = read("../.gitignore")
         assertTrue(gitignore.contains("*.jks"))
         assertTrue(gitignore.contains("keystore.properties"))
-        val root = moduleFile("..")
-        val bad = root.walkTopDown().onEnter { it.name != ".git" && it.name != "build" && it.name != ".gradle" }
-            .filter { it.isFile && (it.extension == "jks" || it.extension == "keystore" || it.name == "keystore.properties") }
-            .toList()
-        assertTrue("비밀 파일이 저장소에 있습니다: $bad", bad.isEmpty())
+        val root = moduleFile("..").canonicalFile
+        // 로컬 서명용 keystore.properties는 gitignore된 작업 파일이므로, "커밋 여부"를 git 추적 목록으로 검사한다.
+        val pb = ProcessBuilder("git", "ls-files").directory(root).redirectErrorStream(true).start()
+        val tracked = pb.inputStream.bufferedReader().readLines()
+        val exit = pb.waitFor()
+        if (exit == 0) {
+            val bad = tracked.filter {
+                val name = File(it).name
+                it.endsWith(".jks") || it.endsWith(".keystore") || name == "keystore.properties" || name.endsWith(".keystore")
+            }
+            assertTrue("비밀 파일이 저장소에 커밋되어 있습니다: $bad", bad.isEmpty())
+        } else {
+            val bad = root.walkTopDown().onEnter { it.name != ".git" && it.name != "build" && it.name != ".gradle" }
+                .filter { it.isFile && (it.extension == "jks" || it.extension == "keystore") }
+                .toList()
+            assertTrue("비밀 파일이 저장소에 있습니다: $bad", bad.isEmpty())
+        }
     }
 
     @Test

@@ -395,12 +395,28 @@ class MainActivity : AppCompatActivity() {
         webPlayer.webChromeClient = WebChromeClient()
         webPlayer.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url ?: return true
+                // YouTube iframe(서브프레임)은 WebView가 그대로 로드하도록 둔다.
+                if (!request.isForMainFrame) return false
+                // loadDataWithBaseURL의 기준 주소(https://com.pickle.karaoke)로의 이동은 WebView에 맡긴다.
+                if (url.scheme == "https" && url.host == "com.pickle.karaoke") return false
                 // 플레이어 페이지 밖으로 이동하지 않는다(iframe 내부 재생만 허용)
                 return true
             }
         }
         webPlayer.addJavascriptInterface(PlayerBridge(), "AndroidBridge")
-        webPlayer.loadUrl("file:///android_asset/player.html")
+        // YouTube IFrame Player API(오류 153)는 임베드 페이지의 HTTP Referer/origin을 검사한다.
+        // file:// 로드 시 Referer가 비어 차단되므로, https 기준 주소를 가진 loadDataWithBaseURL로 로드한다.
+        val playerHtml = try {
+            assets.open("player.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (e: Exception) {
+            showPlayerError(
+                "YouTube 플레이어를 불러오지 못했습니다.",
+                "앱 리소스(player.html)를 읽지 못했습니다."
+            )
+            return
+        }
+        webPlayer.loadDataWithBaseURL("https://com.pickle.karaoke", playerHtml, "text/html", "UTF-8", null)
     }
 
     private inner class PlayerBridge {
