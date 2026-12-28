@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.2
+# 피클 노래방 (Pickle Karaoke) v1.0.3
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,13 +6,20 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.2"`, `versionCode = 3`
+- **버전**: `versionName = "1.0.3"`, `versionCode = 4`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.2` → `PickleKaraoke-v1.0.2-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.3` → `PickleKaraoke-v1.0.3-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## v1.0.3 변경 사항
+- **YouTube 로그인 (본인 Google 계정 · YouTube Premium 공식 혜택)**: 왼쪽 사이드바 하단 `업데이트 확인` 위에 **`YouTube 로그인`** 버튼(`btnYouTubeLogin`)을 추가했습니다. 누르면 같은 플레이어 `webPlayer` WebView를 일반 모바일 Chrome UA의 웹 모드로 전환해 Google 공식 로그인 화면(`https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com`)을 엽니다. 로그인 완료 후에는 상단 **`반주 플레이어로 전환`** 버튼으로 노래방 화면으로 돌아오면 됩니다.
+- **로그인 쿠키 영구 저장**: `CookieManager`에서 `setAcceptCookie(true)` · `setAcceptThirdPartyCookies(webPlayer, true)`를 설정하고, `onPause()` · `onStop()` · `onPageFinished()`에서 `CookieManager.flush()`로 쿠키를 디스크에 기록해 앱을 껐다 켜도 YouTube 로그인이 유지됩니다. 로그인 쿠키가 확인되면 버튼이 `YouTube 로그인됨 · 재로그인`으로 바뀝니다.
+- **Google 인증 호스트 허용**: `accounts.google.com`, `myaccount.google.com`, `m.youtube.com`, `accounts.youtube.com`, `google.co.kr` 등 로그인 흐름에 필요한 Google 공식 도메인을 `WebPlayback.isWebPlaybackHost`에 추가했습니다.
+- **광고 차단·유료(프리미엄) 기능 우회·주행 제한 우회 코드 없음**: YouTube 공식 로그인 페이지를 그대로 여는 것만 하며, 로그인 상태에서 YouTube가 제공하는 공식 혜택(Premium 광고 없는 시청 등)을 그대로 사용합니다.
+- 이전 버전(v1.0.0~v1.0.2)과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## v1.0.2 변경 사항
 - **임베드 재생 제한(오류 101/150) 시 YouTube 모바일 웹 재생으로 자동 전환**: TJ·금영 공식 채널처럼 임베드가 막힌 영상은 오류로 멈추지 않고, 같은 플레이어 WebView에서 일반 YouTube 모바일 웹 페이지(`https://m.youtube.com/watch?v=<videoId>`)를 즉시 불러와 재생합니다. 플레이어 상단 배지에 `● 유튜브 웹 재생`으로 현재 모드를 표시하고, 상단 `반주 플레이어로 전환` 버튼으로 `player.html` 임베드 플레이어에 다시 시도할 수 있습니다.
@@ -30,7 +37,7 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 ### 왼쪽 사이드바 (펼침 216dp / 접힘 64dp, 접기·펼치기 상태 저장)
 - 브랜드: `피클 노래방` / `1920x1080 · YouTube`
 - 메뉴: `노래방 화면` · `유튜브 검색` · `예약 목록 (N)` · `즐겨찾기 (N)` · `최근 부른 곡`
-- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`업데이트 확인 (v1.0.2)` 단일 알약**(사이드바 하단에 하나만) · `전체화면 모드`
+- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`YouTube 로그인` 버튼**(쿠키 확인 시 `YouTube 로그인됨 · 재로그인`) · **`업데이트 확인 (v1.0.3)` 단일 알약**(사이드바 하단) · `전체화면 모드`
 
 ### 중앙 YouTube 노래방 플레이어
 - `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시 (`loadDataWithBaseURL("https://com.pickle.karaoke", …)` + `strict-origin-when-cross-origin` referrer + `origin`으로 오류 153 방지)
@@ -76,10 +83,11 @@ JAVA_HOME=/workspace/.tool/jdk gradle :app:testDebugUnitTest :app:assembleDebug 
 
 ## 설치
 
-1. GitHub Releases `v1.0.2`에서 `PickleKaraoke-v1.0.2-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
+1. GitHub Releases `v1.0.3`에서 `PickleKaraoke-v1.0.3-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
 2. 앱 실행 → 마이크를 쓰려면 `마이크` · `주변 기기(블루투스)` 권한 허용, 블루투스 마이크는 시스템 블루투스 설정에서 페어링
-3. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.2)` → `다운로드 및 설치`
+3. YouTube Premium 광고 없는 시청을 원하면 사이드바 `YouTube 로그인` → 본인 Google 계정으로 로그인 → 상단 `반주 플레이어로 전환`
+4. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.3)` → `다운로드 및 설치`
 
 ## 단위 테스트
 
-`:app:testDebugUnitTest` — 예약 큐, 즐겨찾기/최근 곡, 검색어·자동 필터·`통합` 검색, YouTube 응답 파싱, 에코 DSP, `AppUpdater` 버전 비교·SHA-256·에셋 선택, 임베드 제한 시 웹 재생 자동 전환 정책(`WebPlayback`), 레이아웃/매니페스트/에셋 계약을 JUnit으로 검증합니다.
+`:app:testDebugUnitTest` — 예약 큐, 즐겨찾기/최근 곡, 검색어·자동 필터·`통합` 검색, YouTube 응답 파싱, 에코 DSP, `AppUpdater` 버전 비교·SHA-256·에셋 선택, 임베드 제한 시 웹 재생 자동 전환 정책(`WebPlayback`), YouTube 로그인·쿠키 유지 정책, 레이아웃/매니페스트/에셋 계약을 JUnit으로 검증합니다.

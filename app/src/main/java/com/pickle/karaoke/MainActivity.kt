@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -76,6 +77,8 @@ class MainActivity : AppCompatActivity() {
 
     // 임베드 재생 제한(101/150) → YouTube 모바일 웹 재생 전환 상태
     private var webMode: Boolean = false
+    // YouTube 로그인 화면 상태(같은 webPlayer WebView 사용, webMode = true)
+    private var loginMode: Boolean = false
     private var pendingPlayVideoId: String? = null
     private var webEndHandled: Boolean = false
     private var defaultUserAgent: String = ""
@@ -105,6 +108,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var navRecent: TextView
     private lateinit var btnSettingsMic: TextView
     private lateinit var pillBtMic: TextView
+    private lateinit var btnYouTubeLogin: TextView
     private lateinit var btnUpdate: TextView
     private lateinit var btnFullscreen: TextView
     private lateinit var btnSidebarToggle: TextView
@@ -233,17 +237,25 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         updateBtPill()
         refreshSettingsDialog()
+        refreshYouTubeLoginUi()
         mainHandler.removeCallbacks(btPoll)
         mainHandler.postDelayed(btPoll, 3000)
     }
 
     override fun onPause() {
         mainHandler.removeCallbacks(btPoll)
+        flushCookies()
         super.onPause()
+    }
+
+    override fun onStop() {
+        flushCookies()
+        super.onStop()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        flushCookies()
         try { micEngine.stop() } catch (_: Exception) {}
         try { webSearchView?.destroy() } catch (_: Exception) {}
         try { webPlayer.destroy() } catch (_: Exception) {}
@@ -273,6 +285,7 @@ class MainActivity : AppCompatActivity() {
         navRecent = findViewById(R.id.navRecent)
         btnSettingsMic = findViewById(R.id.btnSettingsMic)
         pillBtMic = findViewById(R.id.pillBtMic)
+        btnYouTubeLogin = findViewById(R.id.btnYouTubeLogin)
         btnUpdate = findViewById(R.id.btnUpdate)
         btnFullscreen = findViewById(R.id.btnFullscreen)
         btnSidebarToggle = findViewById(R.id.btnSidebarToggle)
@@ -405,17 +418,29 @@ class MainActivity : AppCompatActivity() {
             builtInZoomControls = false
         }
         defaultUserAgent = webPlayer.settings.userAgentString ?: ""
+        // YouTube 로그인 쿠키를 영구 저장해 앱을 껐다 켜도 로그인이 유지되게 한다.
+        try {
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setAcceptThirdPartyCookies(webPlayer, true)
+        } catch (_: Exception) {
+        }
         webPlayer.setBackgroundColor(0xFF0D0F12.toInt())
         webPlayer.webChromeClient = WebChromeClient()
         webPlayer.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url ?: return true
+                val scheme = url.scheme.orEmpty().lowercase(Locale.US)
+                // YouTube iframe·Google 로그인 흐름의 서브프레임(about:blank 등)은 WebView가 그대로 로드하도록 둔다.
+                // 서브프레임에서도 외부 앱 실행 인텐트(intent://, vnd.youtube:// 등)와 비웹 스킴은 막는다.
+                if (!request.isForMainFrame) {
+                    return !(scheme == "https" || scheme == "http" || scheme == "about" || scheme == "data" || scheme == "blob")
+                }
                 // 외부 앱 실행 인텐트(intent://, vnd.youtube:// 등)는 main frame·서브프레임 모두 막아 WebView 안에 머문다.
                 if (WebPlayback.isBlockedExternalIntent(url.toString())) return true
-                // YouTube iframe(서브프레임)은 WebView가 그대로 로드하도록 둔다.
-                if (!request.isForMainFrame) return false
                 if (webMode) {
-                    // 웹 재생 모드: m.youtube.com / googlevideo.com 등 정상 재생에 필요한 이동만 WebView 안에서 허용한다.
+                    // 웹 재생·YouTube 로그인 모드: youtube.com / accounts.google.com / google.co.kr 등
+                    // 정상 재생·인증에 필요한 이동만 WebView 안에서 허용한다.
                     if (!WebPlayback.isAllowedWebPlaybackUrl(url.scheme.orEmpty(), url.host.orEmpty())) return true
                     return false
                 }
@@ -423,6 +448,13 @@ class MainActivity : AppCompatActivity() {
                 if (url.scheme == "https" && url.host == "com.pickle.karaoke") return false
                 // 플레이어 페이지 밖으로 이동하지 않는다(iframe 내부 재생만 허용)
                 return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                // 로그인 등으로 생긴 쿠키를 즉시 디스크에 기록하고 버튼 표시를 갱신한다.
+                flushCookies()
+                refreshYouTubeLoginUi()
             }
         }
         webPlayer.addJavascriptInterface(PlayerBridge(), "AndroidBridge")
@@ -436,6 +468,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun loadEmbedPlayer() {
         webMode = false
+        loginMode = false
         playerReady = false
         webEndHandled = false
         mainHandler.removeCallbacks(webProgressPoll)
@@ -559,6 +592,7 @@ class MainActivity : AppCompatActivity() {
     /** 임베드 오류 101/150 → 같은 플레이어 영역에서 일반 YouTube 모바일 웹 페이지로 자동 전환. */
     private fun openWebPlayer(song: Song) {
         webMode = true
+        loginMode = false
         playerReady = false
         webEndHandled = false
         pendingPlayVideoId = null
@@ -580,9 +614,15 @@ class MainActivity : AppCompatActivity() {
 
     /** 웹 재생 모드에서 player.html 반주 플레이어(임베드)로 복귀하고 현재 곡을 다시 재생한다. */
     private fun switchToEmbedPlayer() {
-        val song = currentSong
+        val wasLogin = loginMode
+        loginMode = false
+        val song = if (wasLogin) null else currentSong
         if (song == null) {
             loadEmbedPlayer()
+            if (wasLogin) {
+                updateNowPlayingUi()
+                toast("반주 플레이어로 돌아왔습니다")
+            }
             return
         }
         pendingPlayVideoId = song.videoId
@@ -592,9 +632,56 @@ class MainActivity : AppCompatActivity() {
         toast("반주 플레이어(임베드)로 전환합니다")
     }
 
+    /**
+     * `YouTube 로그인` 버튼: 같은 webPlayer WebView를 일반 모바일 Chrome UA의 웹 모드로 전환해
+     * Google 공식 로그인 화면을 연다. 광고 차단·프리미엄 우회 없이 본인 계정 로그인만 진행한다.
+     */
+    private fun openYouTubeLogin() {
+        loginMode = true
+        webMode = true
+        playerReady = false
+        webEndHandled = false
+        pendingPlayVideoId = null
+        hidePlayerError()
+        mainHandler.removeCallbacks(webProgressPoll)
+        try {
+            webPlayer.settings.userAgentString = WebPlayback.WEB_MODE_USER_AGENT
+        } catch (_: Exception) {
+        }
+        updatePlaybackModeUi()
+        tvNowPlayingTag.text = "● ${WebPlayback.LOGIN_BADGE_TEXT} · ${getString(R.string.youtube_login_hint)}"
+        webPlayer.loadUrl(WebPlayback.LOGIN_URL)
+        toast("YouTube 로그인 화면을 열었습니다. 로그인 후 '반주 플레이어로 전환'을 누르세요")
+    }
+
+    private fun flushCookies() {
+        try {
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun refreshYouTubeLoginUi() {
+        if (!::btnYouTubeLogin.isInitialized) return
+        val cookies = try {
+            CookieManager.getInstance().getCookie("https://www.youtube.com")
+        } catch (_: Exception) {
+            null
+        }
+        val loggedIn = WebPlayback.hasYouTubeLoginCookie(cookies)
+        btnYouTubeLogin.text = if (sidebarCollapsed) "●" else WebPlayback.loginButtonText(loggedIn)
+        if (loggedIn) {
+            btnYouTubeLogin.setBackgroundResource(R.drawable.bg_pill_green)
+            btnYouTubeLogin.setTextColor(col(R.color.green))
+        } else {
+            btnYouTubeLogin.setBackgroundResource(R.drawable.bg_pill_blue)
+            btnYouTubeLogin.setTextColor(col(R.color.blue))
+        }
+    }
+
     private fun updatePlaybackModeUi() {
-        tvYouTubeBadge.text = WebPlayback.modeBadgeText(webMode)
-        if (webMode) {
+        tvYouTubeBadge.text = if (loginMode) WebPlayback.loginBadgeText() else WebPlayback.modeBadgeText(webMode)
+        if (webMode || loginMode) {
             tvYouTubeBadge.setBackgroundResource(R.drawable.bg_pill_amber)
             tvYouTubeBadge.setTextColor(col(R.color.amber))
             btnSwitchEmbed.visibility = View.VISIBLE
@@ -652,6 +739,7 @@ class MainActivity : AppCompatActivity() {
         navRecent.setOnClickListener { showPage(Page.RECENT) }
         btnSettingsMic.setOnClickListener { showSettingsDialog() }
         btnFullscreen.setOnClickListener { toggleImmersive() }
+        btnYouTubeLogin.setOnClickListener { openYouTubeLogin() }
         btnUpdate.setOnClickListener { checkForUpdates() }
 
         // 플레이어
@@ -997,7 +1085,7 @@ class MainActivity : AppCompatActivity() {
             it.setPadding(itemPad, 0, dp(4), 0)
             it.gravity = if (sidebarCollapsed) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
         }
-        listOf<TextView>(pillBtMic, btnUpdate).forEach {
+        listOf<TextView>(pillBtMic, btnYouTubeLogin, btnUpdate).forEach {
             it.setPadding(dp(if (sidebarCollapsed) 0 else 14), 0, dp(4), 0)
             it.gravity = if (sidebarCollapsed) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
         }
@@ -1006,6 +1094,7 @@ class MainActivity : AppCompatActivity() {
         updateBtPill()
         val v = BuildConfig.VERSION_NAME
         btnUpdate.text = if (sidebarCollapsed) "●" else "●  업데이트 확인 (v$v)"
+        refreshYouTubeLoginUi()
     }
 
     private fun applyExpandedPlayer() {

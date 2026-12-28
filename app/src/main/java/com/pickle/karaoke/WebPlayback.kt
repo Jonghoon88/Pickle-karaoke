@@ -17,9 +17,22 @@ object WebPlayback {
     /** 임베드 제한 시 자동 전환하는 일반 YouTube 모바일 웹 주소. */
     const val WEB_WATCH_URL_PREFIX = "https://m.youtube.com/watch?v="
 
+    /**
+     * `YouTube 로그인` 버튼으로 여는 Google 공식 로그인 주소.
+     * 로그인 완료 후 YouTube 모바일 홈(`https://m.youtube.com`)으로 돌아온다.
+     * 광고 차단·프리미엄 우회 없이 사용자 본인 Google 계정으로 공식 로그인만 진행한다.
+     */
+    const val LOGIN_URL =
+        "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com"
+
     /** 플레이어 상단 배지에 표시하는 짧은 모드 문구. */
     const val WEB_MODE_BADGE_TEXT = "유튜브 웹 재생"
     const val EMBED_MODE_BADGE_TEXT = "YouTube"
+    const val LOGIN_BADGE_TEXT = "YouTube 로그인"
+
+    /** 사이드바 `YouTube 로그인` 버튼 문구. */
+    const val LOGIN_BUTTON_TEXT = "YouTube 로그인"
+    const val LOGIN_BUTTON_LOGGED_IN_TEXT = "YouTube 로그인됨 · 재로그인"
 
     /** WebView 기본 UA에는 `wv`가 들어가 YouTube 모바일 웹이 정상 재생 대신 차단 안내를 보여줄 수 있어, 일반 모바일 Chrome UA로 연다. */
     const val WEB_MODE_USER_AGENT =
@@ -33,6 +46,25 @@ object WebPlayback {
 
     fun modeBadgeText(webMode: Boolean): String =
         if (webMode) "● $WEB_MODE_BADGE_TEXT" else "▶ $EMBED_MODE_BADGE_TEXT"
+
+    /** 로그인 화면일 때 플레이어 상단 배지 문구. */
+    fun loginBadgeText(): String = "● $LOGIN_BADGE_TEXT"
+
+    /** 사이드바 `YouTube 로그인` 버튼 문구. 로그인 쿠키가 확인되면 `로그인됨`을 함께 표시한다. */
+    fun loginButtonText(loggedIn: Boolean): String =
+        if (loggedIn) "●  $LOGIN_BUTTON_LOGGED_IN_TEXT" else "●  $LOGIN_BUTTON_TEXT"
+
+    /**
+     * `CookieManager.getCookie(...)` 결과에 YouTube 로그인 쿠키가 있는지 판별한다.
+     * Google 계정 로그인 후 YouTube 도메인에 생기는 인증 쿠키(SAPISID / LOGIN_INFO / SID)를 기준으로 한다.
+     */
+    fun hasYouTubeLoginCookie(cookieHeader: String?): Boolean {
+        if (cookieHeader.isNullOrBlank()) return false
+        val names = cookieHeader.split(';').map { it.trim().substringBefore('=').trim() }
+        return names.any {
+            it == "SAPISID" || it == "LOGIN_INFO" || it == "SID" || it == "__Secure-3PSID" || it == "HSID"
+        }
+    }
 
     /**
      * 외부 앱 실행 인텐트(`intent://`, `vnd.youtube://`, `market://` 등)나 http(s)가 아닌 스킴은 막는다.
@@ -56,8 +88,11 @@ object WebPlayback {
             h == "youtube-nocookie.com" || h.endsWith(".youtube-nocookie.com") ||
             h == "ytimg.com" || h.endsWith(".ytimg.com") ||
             h == "google.com" || h.endsWith(".google.com") ||
+            h == "google.co.kr" || h.endsWith(".google.co.kr") ||
             h == "googleusercontent.com" || h.endsWith(".googleusercontent.com") ||
-            h == "gstatic.com" || h.endsWith(".gstatic.com")
+            h == "gstatic.com" || h.endsWith(".gstatic.com") ||
+            h == "googleapis.com" || h.endsWith(".googleapis.com") ||
+            h == "ggpht.com" || h.endsWith(".ggpht.com")
     }
 
     /** 웹 재생 모드에서 main frame 이동을 WebView에 맡길지 여부. */
