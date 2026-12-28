@@ -31,46 +31,47 @@ class YouTubeLoginContractTest {
         return count
     }
 
-    // ---------------------------------------------------------- 로그인 버튼 (레이아웃/문구)
+    // ---------------------------------------------------------- 재생 방식 버튼 (레이아웃/문구, v1.0.5에서 로그인 버튼을 대체)
     @Test
-    fun youTubeLoginButtonExistsInSidebarAboveUpdateButton() {
+    fun playbackModeButtonExistsInSidebarAboveUpdateButton() {
         val layout = read("src/main/res/layout/activity_main.xml")
-        assertEquals(1, occurrences(layout, "android:id=\"@+id/btnYouTubeLogin\""))
+        assertEquals(1, occurrences(layout, "android:id=\"@+id/btnPlaybackMode\""))
+        assertFalse("v1.0.5부터 사이드바의 WebView 로그인 버튼은 재생 방식 버튼으로 바뀝니다", layout.contains("@+id/btnYouTubeLogin"))
         val sidebarStart = layout.indexOf("android:id=\"@+id/sidebar\"")
         val centerStart = layout.indexOf("android:id=\"@+id/centerColumn\"")
-        val loginPos = layout.indexOf("android:id=\"@+id/btnYouTubeLogin\"")
+        val modePos = layout.indexOf("android:id=\"@+id/btnPlaybackMode\"")
         val updatePos = layout.indexOf("android:id=\"@+id/btnUpdate\"")
-        assertTrue("btnYouTubeLogin은 사이드바 안에 있어야 합니다", sidebarStart in 0 until loginPos)
-        assertTrue("btnYouTubeLogin은 중앙 컬럼보다 앞(사이드바)에 있어야 합니다", loginPos < centerStart)
-        assertTrue("btnYouTubeLogin은 btnUpdate 위에 있어야 합니다", loginPos < updatePos)
-        val loginBlock = layout.substringAfter("android:id=\"@+id/btnYouTubeLogin\"").substringBefore("/>")
-        assertTrue("사이드바 버튼과 같은 높이 디자인(40dp)", loginBlock.contains("android:layout_height=\"40dp\""))
-        assertTrue(loginBlock.contains("android:clickable=\"true\""))
-        assertTrue(loginBlock.contains("@string/btn_youtube_login"))
+        assertTrue("btnPlaybackMode는 사이드바 안에 있어야 합니다", sidebarStart in 0 until modePos)
+        assertTrue("btnPlaybackMode는 중앙 컬럼보다 앞(사이드바)에 있어야 합니다", modePos < centerStart)
+        assertTrue("btnPlaybackMode는 btnUpdate 위에 있어야 합니다", modePos < updatePos)
+        val modeBlock = layout.substringAfter("android:id=\"@+id/btnPlaybackMode\"").substringBefore("/>")
+        assertTrue("사이드바 버튼과 같은 높이 디자인(40dp)", modeBlock.contains("android:layout_height=\"40dp\""))
+        assertTrue(modeBlock.contains("android:clickable=\"true\""))
+        assertTrue(modeBlock.contains("@string/btn_playback_mode"))
     }
 
     @Test
-    fun stringsIncludeYouTubeLoginLabels() {
+    fun stringsIncludePlaybackModeAndLoginNoticeLabels() {
         val strings = read("src/main/res/values/strings.xml")
         assertTrue(strings.contains("YouTube 로그인"))
-        assertTrue(strings.contains("Google 계정으로 로그인하세요"))
-        assertTrue(strings.contains("업데이트 확인 (v1.0.4)"))
+        assertTrue(strings.contains("업데이트 확인 (v1.0.5)"))
+        for (label in listOf("재생 방식 · 외부 열기", "앱 내 플레이어", "공식 YouTube 앱", "기본 브라우저", "YouTube 앱", "브라우저")) {
+            assertTrue("문구 누락: $label", strings.contains(label))
+        }
     }
 
     // ---------------------------------------------------------- 버튼 동작 (MainActivity)
     @Test
-    fun mainActivityWiresYouTubeLoginButtonToSameWebPlayerInWebMode() {
+    fun mainActivityWiresPlaybackModeButtonToModeDialog() {
         val activity = read("src/main/java/com/pickle/karaoke/MainActivity.kt")
-        assertTrue(activity.contains("btnYouTubeLogin = findViewById(R.id.btnYouTubeLogin)"))
-        assertTrue(activity.contains("btnYouTubeLogin.setOnClickListener { openYouTubeLogin() }"))
-        assertTrue("같은 webPlayer로 로그인 주소를 열어야 합니다", activity.contains("webPlayer.loadUrl(WebPlayback.LOGIN_URL)"))
-        assertTrue("로그인 화면은 webMode = true로 열어야 합니다", activity.contains("private fun openYouTubeLogin()"))
-        val fn = activity.substringAfter("private fun openYouTubeLogin()").substringBefore("private fun flushCookies()")
-        assertTrue(fn.contains("webMode = true"))
-        assertTrue(fn.contains("WebPlayback.WEB_MODE_USER_AGENT"))
-        assertTrue(fn.contains("webPlayer.loadUrl(WebPlayback.LOGIN_URL)"))
-        assertTrue("로그인 화면에서도 반주 플레이어 전환 버튼이 보여야 합니다", activity.contains("btnSwitchEmbed.visibility = View.VISIBLE"))
-        assertTrue(activity.contains("loginMode"))
+        assertTrue(activity.contains("btnPlaybackMode = findViewById(R.id.btnPlaybackMode)"))
+        assertTrue(activity.contains("btnPlaybackMode.setOnClickListener { showPlaybackModeDialog() }"))
+        assertTrue(activity.contains("private fun showPlaybackModeDialog()"))
+        assertTrue(activity.contains("R.layout.dialog_playback_mode"))
+        assertTrue(activity.contains("store.playbackMode = mode"))
+        assertTrue(activity.contains("ExternalPlayback.shouldOpenExternal(mode)"))
+        // 기존 WebView 로그인 함수는 로그인 정책 테스트·참고용으로 남아 있다.
+        assertTrue(activity.contains("private fun openYouTubeLogin()"))
     }
 
     // ---------------------------------------------------------- 쿠키 영구 저장
@@ -93,7 +94,7 @@ class YouTubeLoginContractTest {
         assertTrue("onStop에서 쿠키를 flush해야 합니다", onStop.contains("flushCookies()"))
         val onPageFinished = activity.substringAfter("override fun onPageFinished(").substringBefore("private fun loadEmbedPlayer")
         assertTrue("onPageFinished에서 쿠키를 flush해야 합니다", onPageFinished.contains("flushCookies()"))
-        val flushFn = activity.substringAfter("private fun flushCookies()").substringBefore("private fun refreshYouTubeLoginUi()")
+        val flushFn = activity.substringAfter("private fun flushCookies()").substringBefore("private fun refreshPlaybackModeUi()")
         assertTrue(flushFn.contains("CookieManager.getInstance().flush()"))
     }
 

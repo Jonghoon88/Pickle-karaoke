@@ -11,8 +11,9 @@
     <string name="section_menu">메뉴</string>
     <string name="section_system">시스템</string>
     <string name="btn_settings_mic">설정 · 마이크</string>
+    <string name="btn_playback_mode">●  재생 방식 · 외부 열기</string>
     <string name="btn_youtube_login">●  YouTube 로그인</string>
-    <string name="btn_update">업데이트 확인 (v1.0.4)</string>
+    <string name="btn_update">업데이트 확인 (v1.0.5)</string>
     <string name="btn_fullscreen">전체화면 모드</string>
     <string name="btn_collapse">‹ 접기</string>
     <string name="btn_expand">› 펼치기</string>
@@ -30,6 +31,22 @@
     <string name="btn_switch_embed">반주 플레이어로 전환</string>
     <string name="web_mode_badge">유튜브 웹 재생</string>
     <string name="youtube_login_hint">Google 계정으로 로그인하세요</string>
+
+    <string name="playback_mode_title">재생 방식 · 외부 열기</string>
+    <string name="label_default_playback_mode">기본 재생 방식</string>
+    <string name="mode_in_app">앱 내 플레이어</string>
+    <string name="mode_youtube_app">공식 YouTube 앱</string>
+    <string name="mode_browser">기본 브라우저</string>
+    <string name="mode_in_app_desc">앱 안에서 YouTube 임베드로 재생합니다. 막힌 영상은 앱 안 모바일 웹으로 자동 전환됩니다.</string>
+    <string name="mode_youtube_app_desc">설치된 공식 YouTube 앱으로 곡을 엽니다. 로그인과 광고 없는 시청은 YouTube 앱에서 그대로 이용합니다.</string>
+    <string name="mode_browser_desc">기본 인터넷 브라우저로 곡을 엽니다. 로그인은 브라우저의 YouTube 계정으로 유지됩니다.</string>
+    <string name="mode_selected_suffix">  ✓ 선택됨</string>
+    <string name="playback_mode_notice">Google은 앱 안 WebView에서의 YouTube 로그인을 차단합니다("로그인할 수 없음"). 로그인 상태로 광고 없이 보려면 공식 YouTube 앱 또는 기본 브라우저를 고르세요. 앱 밖에서 재생해도 예약·즐겨찾기·최근 부른 곡은 이 앱에 그대로 기록됩니다.</string>
+    <string name="playback_mode_saved">기본 재생 방식: %1$s</string>
+    <string name="playback_mode_current_song">지금 재생 중인 곡 바로 외부에서 열기</string>
+    <string name="quick_youtube_app">YouTube 앱</string>
+    <string name="quick_browser">브라우저</string>
+
     <string name="mic_test">마이크 테스트</string>
     <string name="bluetooth_settings_open">블루투스 설정 열기</string>
     <string name="next_queue_label">바로 다음 예약곡</string>

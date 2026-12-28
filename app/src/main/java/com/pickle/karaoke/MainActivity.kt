@@ -3,6 +3,7 @@ package com.pickle.karaoke
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -109,13 +110,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var navRecent: TextView
     private lateinit var btnSettingsMic: TextView
     private lateinit var pillBtMic: TextView
-    private lateinit var btnYouTubeLogin: TextView
+    private lateinit var btnPlaybackMode: TextView
     private lateinit var btnUpdate: TextView
     private lateinit var btnFullscreen: TextView
     private lateinit var btnSidebarToggle: TextView
 
     private lateinit var tvNowPlayingTag: TextView
     private lateinit var tvNowPlayingTitle: TextView
+    private lateinit var btnQuickYouTubeApp: TextView
+    private lateinit var btnQuickBrowser: TextView
     private lateinit var btnExpandPlayer: TextView
     private lateinit var centerColumn: View
     private lateinit var playerCard: View
@@ -194,6 +197,7 @@ class MainActivity : AppCompatActivity() {
 
     // 설정 다이얼로그 뷰(열려 있을 때만)
     private var settingsDialog: Dialog? = null
+    private var playbackModeDialog: Dialog? = null
     private var dlgMicState: TextView? = null
     private var dlgEngineInfo: TextView? = null
     private var dlgOutputs: TextView? = null
@@ -243,7 +247,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         updateBtPill()
         refreshSettingsDialog()
-        refreshYouTubeLoginUi()
+        refreshPlaybackModeUi()
         mainHandler.removeCallbacks(btPoll)
         mainHandler.postDelayed(btPoll, 3000)
     }
@@ -264,6 +268,7 @@ class MainActivity : AppCompatActivity() {
         flushCookies()
         try { micEngine.stop() } catch (_: Exception) {}
         try { webSearchView?.destroy() } catch (_: Exception) {}
+        try { playbackModeDialog?.dismiss() } catch (_: Exception) {}
         try { webPlayer.destroy() } catch (_: Exception) {}
         executor.shutdownNow()
         super.onDestroy()
@@ -291,13 +296,15 @@ class MainActivity : AppCompatActivity() {
         navRecent = findViewById(R.id.navRecent)
         btnSettingsMic = findViewById(R.id.btnSettingsMic)
         pillBtMic = findViewById(R.id.pillBtMic)
-        btnYouTubeLogin = findViewById(R.id.btnYouTubeLogin)
+        btnPlaybackMode = findViewById(R.id.btnPlaybackMode)
         btnUpdate = findViewById(R.id.btnUpdate)
         btnFullscreen = findViewById(R.id.btnFullscreen)
         btnSidebarToggle = findViewById(R.id.btnSidebarToggle)
 
         tvNowPlayingTag = findViewById(R.id.tvNowPlayingTag)
         tvNowPlayingTitle = findViewById(R.id.tvNowPlayingTitle)
+        btnQuickYouTubeApp = findViewById(R.id.btnQuickYouTubeApp)
+        btnQuickBrowser = findViewById(R.id.btnQuickBrowser)
         btnExpandPlayer = findViewById(R.id.btnExpandPlayer)
         centerColumn = findViewById(R.id.centerColumn)
         playerCard = findViewById(R.id.playerCard)
@@ -473,9 +480,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                // 로그인 등으로 생긴 쿠키를 즉시 디스크에 기록하고 버튼 표시를 갱신한다.
+                // 로그인 등으로 생긴 쿠키를 즉시 디스크에 기록하고 재생 방식 버튼 표시를 갱신한다.
                 flushCookies()
-                refreshYouTubeLoginUi()
+                refreshPlaybackModeUi()
             }
         }
         webPlayer.addJavascriptInterface(PlayerBridge(), "AndroidBridge")
@@ -683,26 +690,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshYouTubeLoginUi() {
-        if (!::btnYouTubeLogin.isInitialized) return
-        val cookies = try {
-            CookieManager.getInstance().getCookie("https://www.youtube.com")
-        } catch (_: Exception) {
-            null
-        }
-        val loggedIn = WebPlayback.hasYouTubeLoginCookie(cookies)
-        btnYouTubeLogin.text = if (sidebarCollapsed) "●" else WebPlayback.loginButtonText(loggedIn)
-        if (loggedIn) {
-            btnYouTubeLogin.setBackgroundResource(R.drawable.bg_pill_green)
-            btnYouTubeLogin.setTextColor(col(R.color.green))
+    /** 사이드바 `재생 방식 · 외부 열기` 버튼: 저장된 기본 재생 방식을 표시한다. */
+    private fun refreshPlaybackModeUi() {
+        if (!::btnPlaybackMode.isInitialized) return
+        val mode = store.playbackMode
+        btnPlaybackMode.text = if (sidebarCollapsed) "●" else ExternalPlayback.sidebarButtonText(mode)
+        if (ExternalPlayback.shouldOpenExternal(mode)) {
+            btnPlaybackMode.setBackgroundResource(R.drawable.bg_pill_green)
+            btnPlaybackMode.setTextColor(col(R.color.green))
         } else {
-            btnYouTubeLogin.setBackgroundResource(R.drawable.bg_pill_blue)
-            btnYouTubeLogin.setTextColor(col(R.color.blue))
+            btnPlaybackMode.setBackgroundResource(R.drawable.bg_pill_blue)
+            btnPlaybackMode.setTextColor(col(R.color.blue))
         }
     }
 
     private fun updatePlaybackModeUi() {
-        tvYouTubeBadge.text = if (loginMode) WebPlayback.loginBadgeText() else WebPlayback.modeBadgeText(webMode)
+        val externalMode = ExternalPlayback.shouldOpenExternal(store.playbackMode)
+        tvYouTubeBadge.text = when {
+            loginMode -> WebPlayback.loginBadgeText()
+            !webMode && externalMode -> ExternalPlayback.badgeText(store.playbackMode)
+            else -> WebPlayback.modeBadgeText(webMode)
+        }
         if (webMode || loginMode) {
             tvYouTubeBadge.setBackgroundResource(R.drawable.bg_pill_amber)
             tvYouTubeBadge.setTextColor(col(R.color.amber))
@@ -762,10 +770,12 @@ class MainActivity : AppCompatActivity() {
         navRecent.setOnClickListener { showPage(Page.RECENT) }
         btnSettingsMic.setOnClickListener { showSettingsDialog() }
         btnFullscreen.setOnClickListener { toggleImmersive() }
-        btnYouTubeLogin.setOnClickListener { openYouTubeLogin() }
+        btnPlaybackMode.setOnClickListener { showPlaybackModeDialog() }
         btnUpdate.setOnClickListener { checkForUpdates() }
 
         // 플레이어
+        btnQuickYouTubeApp.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.YOUTUBE_APP) }
+        btnQuickBrowser.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.BROWSER) }
         btnExpandPlayer.setOnClickListener {
             expandedPlayer = !expandedPlayer
             applyExpandedPlayer()
@@ -777,6 +787,8 @@ class MainActivity : AppCompatActivity() {
         btnRestart.setOnClickListener {
             if (currentSong == null) {
                 toast("먼저 곡을 선택하세요")
+            } else if (ExternalPlayback.shouldOpenExternal(store.playbackMode)) {
+                currentSong?.let { openExternally(it, store.playbackMode) }
             } else if (webMode) {
                 webEndHandled = false
                 isPlaying = true
@@ -966,7 +978,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updatePlayPauseButton() {
-        btnPlayPause.text = if (currentSong != null && isPlaying) "일시정지" else "재생"
+        btnPlayPause.text = ExternalPlayback.playButtonText(
+            store.playbackMode,
+            hasSong = currentSong != null,
+            inAppPlaying = isPlaying,
+        )
     }
 
     private fun updateFavoriteButton() {
@@ -1108,7 +1124,7 @@ class MainActivity : AppCompatActivity() {
             it.setPadding(itemPad, 0, dp(4), 0)
             it.gravity = if (sidebarCollapsed) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
         }
-        listOf<TextView>(pillBtMic, btnYouTubeLogin, btnUpdate).forEach {
+        listOf<TextView>(pillBtMic, btnPlaybackMode, btnUpdate).forEach {
             it.setPadding(dp(if (sidebarCollapsed) 0 else 14), 0, dp(4), 0)
             it.gravity = if (sidebarCollapsed) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
         }
@@ -1117,7 +1133,7 @@ class MainActivity : AppCompatActivity() {
         updateBtPill()
         val v = BuildConfig.VERSION_NAME
         btnUpdate.text = if (sidebarCollapsed) "●" else "●  업데이트 확인 (v$v)"
-        refreshYouTubeLoginUi()
+        refreshPlaybackModeUi()
     }
 
     private fun applyExpandedPlayer() {
@@ -1184,12 +1200,27 @@ class MainActivity : AppCompatActivity() {
         }
         currentSong = song
         hidePlayerError()
-        isPlaying = true
         lastPosMs = 0.0
         lastDurMs = song.durationSec * 1000.0
         lastProgressProgress = -1
         seekProgress.progress = 0
         webEndHandled = false
+
+        val mode = store.playbackMode
+        if (ExternalPlayback.shouldOpenExternal(mode)) {
+            // 외부 재생(공식 YouTube 앱·기본 브라우저): 앱은 외부 앱의 재생 상태를 감지할 수 없으므로
+            // 고른 곡을 바로 '최근 부른 곡'에 기록하고 현재 곡만 표시한 채 외부 앱으로 연다.
+            rememberPlayed(song)
+            isPlaying = false
+            updateNowPlayingUi()
+            updatePlayPauseButton()
+            updateFavoriteButton()
+            tvNowPlayingTag.text = ExternalPlayback.nowPlayingTag(mode, song.channel)
+            openExternally(song, mode)
+            return
+        }
+
+        isPlaying = true
         updateNowPlayingUi()
         updatePlayPauseButton()
         updateFavoriteButton()
@@ -1220,6 +1251,12 @@ class MainActivity : AppCompatActivity() {
         val song = currentSong
         if (song == null) {
             toast("먼저 곡을 선택하세요")
+            return
+        }
+        val mode = store.playbackMode
+        if (ExternalPlayback.shouldOpenExternal(mode)) {
+            // 외부 재생 모드: 외부 앱의 재생/일시정지는 앱이 제어할 수 없으므로 곡을 다시 외부에서 연다.
+            openExternally(song, mode)
             return
         }
         if (webMode) {
@@ -1380,19 +1417,106 @@ class MainActivity : AppCompatActivity() {
         playerErrorOverlay.visibility = View.GONE
     }
 
+    /** 오류 오버레이의 `YouTube에서 열기`: 공식 YouTube 앱(없으면 기본 브라우저)으로 현재 곡을 연다. */
     private fun openCurrentOnYouTube() {
         val song = currentSong
         if (song == null) {
             toast("재생 중인 곡이 없습니다")
             return
         }
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=${song.videoId}"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
-        } catch (e: Exception) {
-            toast("YouTube를 열 수 있는 앱이 없습니다: https://www.youtube.com/watch?v=${song.videoId}")
+        openExternally(song, ExternalPlayback.PlaybackMode.YOUTUBE_APP)
+    }
+
+    /** 플레이어 상단·재생 방식 다이얼로그의 빠른 열기 버튼: 고른 방식으로 현재 곡을 바로 외부에서 연다. */
+    private fun openCurrentExternally(mode: ExternalPlayback.PlaybackMode) {
+        val song = currentSong
+        if (song == null) {
+            toast(ExternalPlayback.NO_SONG_TOAST)
+            return
         }
+        rememberPlayed(song)
+        openExternally(song, mode)
+    }
+
+    /**
+     * 곡을 앱 밖에서 연다.
+     * - [ExternalPlayback.PlaybackMode.YOUTUBE_APP]: 공식 YouTube 앱 패키지(`com.google.android.youtube`)로
+     *   명시적 ACTION_VIEW. 설치되어 있지 않으면(ActivityNotFoundException) 안내 후 기본 브라우저로 대체한다.
+     * - [ExternalPlayback.PlaybackMode.BROWSER]: `ACTION_VIEW` + `CATEGORY_BROWSABLE`로 기본 브라우저에서 연다.
+     *   가능하면 공식 YouTube 앱이 가로채지 않도록 실제 브라우저 앱 패키지를 찾아 지정하고,
+     *   찾지 못하면 패키지 없는 표준 ACTION_VIEW로 그대로 연다.
+     * 앱 안 WebView의 로그인 세션을 외부로 옮기지 않으며, 광고 차단 기능은 없다.
+     */
+    private fun openExternally(song: Song, mode: ExternalPlayback.PlaybackMode) {
+        val url = ExternalPlayback.watchUrl(song.videoId)
+        if (url.isEmpty()) {
+            toast(ExternalPlayback.INVALID_VIDEO_TOAST)
+            return
+        }
+        if (mode == ExternalPlayback.PlaybackMode.YOUTUBE_APP) {
+            val youtubeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .setPackage(ExternalPlayback.OFFICIAL_YOUTUBE_PACKAGE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(youtubeIntent)
+                return
+            } catch (e: ActivityNotFoundException) {
+                toast(ExternalPlayback.YOUTUBE_APP_FALLBACK_TOAST)
+            } catch (e: Exception) {
+                toast(ExternalPlayback.YOUTUBE_APP_FALLBACK_TOAST)
+            }
+        }
+        launchBrowser(url)
+    }
+
+    /** 표준 ACTION_VIEW(+CATEGORY_BROWSABLE)로 기본 브라우저에서 연다. 실패하면 패키지 없는 인텐트로 한 번 더 시도한다. */
+    private fun launchBrowser(url: String) {
+        val base = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val browserPkg = resolveBrowserPackage()
+        val browserIntent = if (browserPkg != null) Intent(base).setPackage(browserPkg) else base
+        try {
+            startActivity(browserIntent)
+            return
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: Exception) {
+            toast(ExternalPlayback.NO_EXTERNAL_APP_TOAST)
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            toast(ExternalPlayback.NO_EXTERNAL_APP_TOAST)
+        }
+    }
+
+    /**
+     * `기본 브라우저` 모드에서 공식 YouTube 앱 대신 실제 브라우저 앱을 고르기 위한 패키지 조회.
+     * 1) 일반 https 주소(공식 YouTube 앱이 처리하지 않는 주소)를 처리하는 기본 앱 = 기본 브라우저
+     * 2) 못 찾으면 YouTube 시청 주소를 처리하는 앱 중 공식 YouTube 앱을 제외한 첫 번째 앱
+     * 둘 다 없으면 null(호출부는 패키지 없는 표준 ACTION_VIEW를 사용).
+     */
+    private fun resolveBrowserPackage(): String? {
+        try {
+            val probe = Intent(Intent.ACTION_VIEW, Uri.parse(ExternalPlayback.BROWSER_PROBE_URL))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            val resolved = packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+            val pkg = resolved?.activityInfo?.packageName
+            if (pkg != null && pkg != ExternalPlayback.OFFICIAL_YOUTUBE_PACKAGE) return pkg
+        } catch (_: Exception) {
+        }
+        try {
+            val watch = Intent(Intent.ACTION_VIEW, Uri.parse(ExternalPlayback.WATCH_URL_PREFIX + "dQw4w9WgXcQ"))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            val handlers = packageManager.queryIntentActivities(watch, PackageManager.MATCH_DEFAULT_ONLY)
+            val pkg = handlers.firstOrNull { it.activityInfo?.packageName != ExternalPlayback.OFFICIAL_YOUTUBE_PACKAGE }
+                ?.activityInfo?.packageName
+            if (pkg != null) return pkg
+        } catch (_: Exception) {
+        }
+        return null
     }
 
     private fun toggleCurrentFavorite() {
@@ -1718,6 +1842,16 @@ class MainActivity : AppCompatActivity() {
         dialog.findViewById<TextView>(R.id.btnDialogBluetoothSettings).setOnClickListener {
             openBluetoothSettings()
         }
+        // 기본 재생 방식 선택(설정 · 마이크 다이얼로그)
+        dialog.findViewById<TextView>(R.id.btnDlgModeInApp).setOnClickListener {
+            setPlaybackMode(ExternalPlayback.PlaybackMode.IN_APP)
+        }
+        dialog.findViewById<TextView>(R.id.btnDlgModeYouTubeApp).setOnClickListener {
+            setPlaybackMode(ExternalPlayback.PlaybackMode.YOUTUBE_APP)
+        }
+        dialog.findViewById<TextView>(R.id.btnDlgModeBrowser).setOnClickListener {
+            setPlaybackMode(ExternalPlayback.PlaybackMode.BROWSER)
+        }
         dlgMicTest?.setOnClickListener { toggleMicTest() }
         dialog.findViewById<TextView>(R.id.btnCloseSettings).setOnClickListener { dialog.dismiss() }
         dialog.setOnDismissListener {
@@ -1758,6 +1892,84 @@ class MainActivity : AppCompatActivity() {
         dlgEngineInfo?.text =
             "마이크 엔진 모드: Bluetooth SCO (VOICE_COMMUNICATION) · 44.1kHz 모노 · 110ms 에코 딜레이 · AudioTrack 저지연 모드 선호\n" +
                 "일반 Bluetooth SCO는 약 0.1~0.3초 지연이 있고, 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커가 없는 블루투스 마이크의 소리는 태블릿 스피커로 출력됩니다. 마이크와 스피커가 가까우면 하울링이 생길 수 있으니 볼륨을 낮추세요."
+        val mode = store.playbackMode
+        listOf(
+            R.id.btnDlgModeInApp to ExternalPlayback.PlaybackMode.IN_APP,
+            R.id.btnDlgModeYouTubeApp to ExternalPlayback.PlaybackMode.YOUTUBE_APP,
+            R.id.btnDlgModeBrowser to ExternalPlayback.PlaybackMode.BROWSER,
+        ).forEach { (id, m) ->
+            val chip = settingsDialog?.findViewById<TextView>(id) ?: return@forEach
+            val selected = mode == m
+            chip.setBackgroundResource(if (selected) R.drawable.bg_pill_green else R.drawable.bg_pill_gray)
+            chip.setTextColor(col(if (selected) R.color.green else R.color.text_secondary))
+        }
+    }
+
+    /** 사이드바 `재생 방식 · 외부 열기`: 기본 재생 방식 선택 다이얼로그(Google WebView 로그인 제한 안내 포함). */
+    private fun showPlaybackModeDialog() {
+        try { playbackModeDialog?.dismiss() } catch (_: Exception) {}
+        val dialog = Dialog(this, R.style.Theme_PickleKaraoke_Dialog)
+        dialog.setContentView(R.layout.dialog_playback_mode)
+        dialog.findViewById<View>(R.id.rowModeInApp).setOnClickListener {
+            setPlaybackMode(ExternalPlayback.PlaybackMode.IN_APP)
+            dialog.dismiss()
+        }
+        dialog.findViewById<View>(R.id.rowModeYouTubeApp).setOnClickListener {
+            setPlaybackMode(ExternalPlayback.PlaybackMode.YOUTUBE_APP)
+            dialog.dismiss()
+        }
+        dialog.findViewById<View>(R.id.rowModeBrowser).setOnClickListener {
+            setPlaybackMode(ExternalPlayback.PlaybackMode.BROWSER)
+            dialog.dismiss()
+        }
+        dialog.findViewById<TextView>(R.id.btnDlgQuickYouTubeApp).setOnClickListener {
+            dialog.dismiss()
+            openCurrentExternally(ExternalPlayback.PlaybackMode.YOUTUBE_APP)
+        }
+        dialog.findViewById<TextView>(R.id.btnDlgQuickBrowser).setOnClickListener {
+            dialog.dismiss()
+            openCurrentExternally(ExternalPlayback.PlaybackMode.BROWSER)
+        }
+        dialog.findViewById<TextView>(R.id.btnClosePlaybackMode).setOnClickListener { dialog.dismiss() }
+        dialog.setOnDismissListener {
+            if (playbackModeDialog === dialog) playbackModeDialog = null
+        }
+        playbackModeDialog = dialog
+        dialog.show()
+        dialog.window?.let { w ->
+            val dm = resources.displayMetrics
+            w.setLayout((dm.widthPixels * 0.46).toInt().coerceIn(dp(420), dp(620)), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        refreshPlaybackModeDialog()
+    }
+
+    /** 재생 방식 다이얼로그의 선택 표시(현재 기본 모드 강조 + '선택됨')를 갱신한다. */
+    private fun refreshPlaybackModeDialog() {
+        val dialog = playbackModeDialog ?: return
+        val mode = store.playbackMode
+        listOf(
+            Triple(R.id.rowModeInApp, R.id.tvRowModeInApp, ExternalPlayback.PlaybackMode.IN_APP),
+            Triple(R.id.rowModeYouTubeApp, R.id.tvRowModeYouTubeApp, ExternalPlayback.PlaybackMode.YOUTUBE_APP),
+            Triple(R.id.rowModeBrowser, R.id.tvRowModeBrowser, ExternalPlayback.PlaybackMode.BROWSER),
+        ).forEach { (rowId, titleId, m) ->
+            val row = dialog.findViewById<View>(rowId) ?: return@forEach
+            val title = dialog.findViewById<TextView>(titleId) ?: return@forEach
+            val selected = mode == m
+            row.setBackgroundResource(if (selected) R.drawable.bg_pill_green else R.drawable.bg_card_inner)
+            title.setTextColor(col(if (selected) R.color.green else R.color.text_primary))
+            title.text = m.label + if (selected) getString(R.string.mode_selected_suffix) else ""
+        }
+    }
+
+    /** 기본 재생 방식을 저장하고 사이드바 버튼·플레이어 배지·재생 버튼·다이얼로그 표시를 갱신한다. */
+    private fun setPlaybackMode(mode: ExternalPlayback.PlaybackMode) {
+        store.playbackMode = mode
+        refreshPlaybackModeUi()
+        updatePlaybackModeUi()
+        updatePlayPauseButton()
+        refreshSettingsDialog()
+        refreshPlaybackModeDialog()
+        toast(getString(R.string.playback_mode_saved, mode.label))
     }
 
     private fun openBluetoothSettings() {

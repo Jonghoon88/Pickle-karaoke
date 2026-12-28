@@ -218,7 +218,7 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/btnYouTubeLogin"
+            android:id="@+id/btnPlaybackMode"
             android:layout_width="match_parent"
             android:layout_height="40dp"
             android:layout_marginBottom="6dp"
@@ -230,7 +230,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="10dp"
             android:singleLine="true"
-            android:text="@string/btn_youtube_login"
+            android:text="@string/btn_playback_mode"
             android:textColor="@color/blue"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -248,7 +248,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="10dp"
             android:singleLine="true"
-            android:text="●  업데이트 확인 (v1.0.4)"
+            android:text="●  업데이트 확인 (v1.0.5)"
             android:textColor="@color/green"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -337,6 +337,42 @@
                     android:textSize="20sp"
                     android:textStyle="bold" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnQuickYouTubeApp"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="10dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:text="@string/quick_youtube_app"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnQuickBrowser"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:text="@string/quick_browser"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btnExpandPlayer"

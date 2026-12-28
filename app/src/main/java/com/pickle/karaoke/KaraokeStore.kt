@@ -53,6 +53,15 @@ class KaraokeStore(context: Context) {
         get() = prefs.getString(KEY_CHIP, SearchQuery.DEFAULT_CHIP.name) ?: SearchQuery.DEFAULT_CHIP.name
         set(value) { prefs.edit().putString(KEY_CHIP, value).apply() }
 
+    /** 기본 재생 방식(앱 내 플레이어 / 공식 YouTube 앱 / 기본 브라우저). 저장값이 없으면 앱 내 플레이어. */
+    var playbackMode: ExternalPlayback.PlaybackMode
+        get() = ExternalPlayback.parseMode(prefs.getString(ExternalPlayback.PREFS_KEY_PLAYBACK_MODE, null))
+        set(value) {
+            prefs.edit()
+                .putString(ExternalPlayback.PREFS_KEY_PLAYBACK_MODE, ExternalPlayback.encodeMode(value))
+                .apply()
+        }
+
     companion object {
         const val PREFS_NAME = "pickle_karaoke"
         private const val KEY_QUEUE = "queue_json"

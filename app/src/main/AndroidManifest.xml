@@ -23,6 +23,21 @@
         android:name="android.hardware.bluetooth"
         android:required="false" />
 
+    <!-- Android 11+ 패키지 가시성: 공식 YouTube 앱·기본 브라우저 조회와 외부 열기(ACTION_VIEW)에 필요 -->
+    <queries>
+        <package android:name="com.google.android.youtube" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
