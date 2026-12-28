@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.3
+# 피클 노래방 (Pickle Karaoke) v1.0.4
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,13 +6,18 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.3"`, `versionCode = 4`
+- **버전**: `versionName = "1.0.4"`, `versionCode = 5`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.3` → `PickleKaraoke-v1.0.3-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.4` → `PickleKaraoke-v1.0.4-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## v1.0.4 변경 사항
+- **YouTube 로그인 화면·터치 키보드 입력 수정**: 로그인 중에는 왼쪽 사이드바·오른쪽 검색/예약 패널·하단 재생/마이크 도크·예약 바를 자동으로 숨겨 플레이어 WebView를 화면 가득 키웁니다. 터치 키보드가 올라와도 Google 로그인 페이지가 잘리거나 사라지지 않고 스크롤·입력됩니다. 로그인 상태 배지와 상단 `반주 플레이어로 전환` 버튼은 항상 보이며, 누르면 이전 화면 배치(사이드바 접힘·화면 크게 보기·전체화면)를 그대로 복원합니다.
+- **WebView 터치 포커스·키보드 입력**: `webPlayer`에 `focusable` / `focusableInTouchMode`를 설정하고 터치 시 `requestFocus()`로 포커스를 받도록 했습니다. `YouTube 로그인`을 열 때도 `requestFocus(View.FOCUS_DOWN)`로 포커스를 WebView로 옮깁니다.
+- **버전**: `versionName = "1.0.4"`, `versionCode = 5` (`업데이트 확인 (v1.0.4)`). 이전 버전과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## v1.0.3 변경 사항
 - **YouTube 로그인 (본인 Google 계정 · YouTube Premium 공식 혜택)**: 왼쪽 사이드바 하단 `업데이트 확인` 위에 **`YouTube 로그인`** 버튼(`btnYouTubeLogin`)을 추가했습니다. 누르면 같은 플레이어 `webPlayer` WebView를 일반 모바일 Chrome UA의 웹 모드로 전환해 Google 공식 로그인 화면(`https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com`)을 엽니다. 로그인 완료 후에는 상단 **`반주 플레이어로 전환`** 버튼으로 노래방 화면으로 돌아오면 됩니다.
@@ -37,7 +42,7 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 ### 왼쪽 사이드바 (펼침 216dp / 접힘 64dp, 접기·펼치기 상태 저장)
 - 브랜드: `피클 노래방` / `1920x1080 · YouTube`
 - 메뉴: `노래방 화면` · `유튜브 검색` · `예약 목록 (N)` · `즐겨찾기 (N)` · `최근 부른 곡`
-- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`YouTube 로그인` 버튼**(쿠키 확인 시 `YouTube 로그인됨 · 재로그인`) · **`업데이트 확인 (v1.0.3)` 단일 알약**(사이드바 하단) · `전체화면 모드`
+- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`YouTube 로그인` 버튼**(쿠키 확인 시 `YouTube 로그인됨 · 재로그인`) · **`업데이트 확인 (v1.0.4)` 단일 알약**(사이드바 하단) · `전체화면 모드`
 
 ### 중앙 YouTube 노래방 플레이어
 - `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시 (`loadDataWithBaseURL("https://com.pickle.karaoke", …)` + `strict-origin-when-cross-origin` referrer + `origin`으로 오류 153 방지)
@@ -83,10 +88,10 @@ JAVA_HOME=/workspace/.tool/jdk gradle :app:testDebugUnitTest :app:assembleDebug 
 
 ## 설치
 
-1. GitHub Releases `v1.0.3`에서 `PickleKaraoke-v1.0.3-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
+1. GitHub Releases `v1.0.4`에서 `PickleKaraoke-v1.0.4-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
 2. 앱 실행 → 마이크를 쓰려면 `마이크` · `주변 기기(블루투스)` 권한 허용, 블루투스 마이크는 시스템 블루투스 설정에서 페어링
 3. YouTube Premium 광고 없는 시청을 원하면 사이드바 `YouTube 로그인` → 본인 Google 계정으로 로그인 → 상단 `반주 플레이어로 전환`
-4. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.3)` → `다운로드 및 설치`
+4. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.4)` → `다운로드 및 설치`
 
 ## 단위 테스트
 

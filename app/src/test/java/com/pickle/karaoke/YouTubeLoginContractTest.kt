@@ -54,7 +54,7 @@ class YouTubeLoginContractTest {
         val strings = read("src/main/res/values/strings.xml")
         assertTrue(strings.contains("YouTube 로그인"))
         assertTrue(strings.contains("Google 계정으로 로그인하세요"))
-        assertTrue(strings.contains("업데이트 확인 (v1.0.3)"))
+        assertTrue(strings.contains("업데이트 확인 (v1.0.4)"))
     }
 
     // ---------------------------------------------------------- 버튼 동작 (MainActivity)

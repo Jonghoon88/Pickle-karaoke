@@ -248,7 +248,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="10dp"
             android:singleLine="true"
-            android:text="●  업데이트 확인 (v1.0.3)"
+            android:text="●  업데이트 확인 (v1.0.4)"
             android:textColor="@color/green"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -371,7 +371,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_margin="4dp"
-                android:background="@color/bg" />
+                android:background="@color/bg"
+                android:focusable="true"
+                android:focusableInTouchMode="true" />
 
             <TextView
                 android:id="@+id/tvYouTubeBadge"
@@ -502,6 +504,7 @@
 
             <!-- 진행 바 -->
             <LinearLayout
+                android:id="@+id/playerProgress"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom"

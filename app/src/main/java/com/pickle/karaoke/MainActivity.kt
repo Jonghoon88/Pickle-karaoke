@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -116,6 +117,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNowPlayingTag: TextView
     private lateinit var tvNowPlayingTitle: TextView
     private lateinit var btnExpandPlayer: TextView
+    private lateinit var centerColumn: View
+    private lateinit var playerCard: View
+    private lateinit var playerProgress: View
     private lateinit var webPlayer: WebView
     private lateinit var tvYouTubeBadge: TextView
     private lateinit var btnSwitchEmbed: TextView
@@ -151,6 +155,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNextTitle: TextView
     private lateinit var tvNextSub: TextView
     private lateinit var btnPlayNextNow: TextView
+    private lateinit var dock: View
+    private lateinit var nextBar: View
 
     private lateinit var rightPanel: View
     private lateinit var btnAutoFilter: TextView
@@ -293,6 +299,9 @@ class MainActivity : AppCompatActivity() {
         tvNowPlayingTag = findViewById(R.id.tvNowPlayingTag)
         tvNowPlayingTitle = findViewById(R.id.tvNowPlayingTitle)
         btnExpandPlayer = findViewById(R.id.btnExpandPlayer)
+        centerColumn = findViewById(R.id.centerColumn)
+        playerCard = findViewById(R.id.playerCard)
+        playerProgress = findViewById(R.id.playerProgress)
         webPlayer = findViewById(R.id.webPlayer)
         tvYouTubeBadge = findViewById(R.id.tvYouTubeBadge)
         btnSwitchEmbed = findViewById(R.id.btnSwitchEmbed)
@@ -334,6 +343,8 @@ class MainActivity : AppCompatActivity() {
         tvNextTitle = findViewById(R.id.tvNextTitle)
         tvNextSub = findViewById(R.id.tvNextSub)
         btnPlayNextNow = findViewById(R.id.btnPlayNextNow)
+        dock = findViewById(R.id.dock)
+        nextBar = findViewById(R.id.nextBar)
 
         rightPanel = findViewById(R.id.rightPanel)
         btnAutoFilter = findViewById(R.id.btnAutoFilter)
@@ -426,6 +437,16 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
         }
         webPlayer.setBackgroundColor(0xFF0D0F12.toInt())
+        // 터치 키보드로 로그인 정보를 입력하려면 WebView 자체가 포커스를 받아야 한다.
+        webPlayer.isFocusable = true
+        webPlayer.isFocusableInTouchMode = true
+        webPlayer.setOnTouchListener { v, event ->
+            if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_UP) {
+                if (!v.hasFocus()) v.requestFocus()
+            }
+            // false를 반환해 WebView가 터치 이벤트(탭·스크롤·입력창 포커스)를 정상 수신하게 한다.
+            false
+        }
         webPlayer.webChromeClient = WebChromeClient()
         webPlayer.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -651,6 +672,7 @@ class MainActivity : AppCompatActivity() {
         updatePlaybackModeUi()
         tvNowPlayingTag.text = "● ${WebPlayback.LOGIN_BADGE_TEXT} · ${getString(R.string.youtube_login_hint)}"
         webPlayer.loadUrl(WebPlayback.LOGIN_URL)
+        webPlayer.requestFocus(View.FOCUS_DOWN)
         toast("YouTube 로그인 화면을 열었습니다. 로그인 후 '반주 플레이어로 전환'을 누르세요")
     }
 
@@ -690,6 +712,7 @@ class MainActivity : AppCompatActivity() {
             tvYouTubeBadge.setTextColor(col(R.color.text_primary))
             btnSwitchEmbed.visibility = View.GONE
         }
+        applyLoginLayout()
     }
 
     // ---------------------------------------------------------------- 저장 상태 불러오기
@@ -1098,9 +1121,51 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyExpandedPlayer() {
-        sidebar.visibility = if (expandedPlayer) View.GONE else View.VISIBLE
-        rightPanel.visibility = if (expandedPlayer) View.GONE else View.VISIBLE
+        sidebar.visibility = if (LoginLayout.sidebarVisible(loginMode, expandedPlayer)) View.VISIBLE else View.GONE
+        rightPanel.visibility = if (LoginLayout.rightPanelVisible(loginMode, expandedPlayer)) View.VISIBLE else View.GONE
         btnExpandPlayer.text = getString(if (expandedPlayer) R.string.restore_player else R.string.expand_player)
+    }
+
+    /**
+     * YouTube/Google 로그인 화면(loginMode)에서는 사이드바·오른쪽 패널·하단 컨트롤 도크·
+     * 예약 바·진행 바를 숨기고 여백을 줄여, 터치 키보드가 올라와도 플레이어 WebView가
+     * 화면 가득 유지되게 한다. 로그인 모드를 나가면 이전 상태(사이드바 접힘, 화면 크게 보기,
+     * 전체화면)를 그대로 복원한다.
+     */
+    private fun applyLoginLayout() {
+        if (!::sidebar.isInitialized || !::rightPanel.isInitialized || !::centerColumn.isInitialized) return
+        val login = loginMode
+        sidebar.visibility = if (LoginLayout.sidebarVisible(login, expandedPlayer)) View.VISIBLE else View.GONE
+        rightPanel.visibility = if (LoginLayout.rightPanelVisible(login, expandedPlayer)) View.VISIBLE else View.GONE
+        dock.visibility = if (LoginLayout.dockVisible(login)) View.VISIBLE else View.GONE
+        nextBar.visibility = if (LoginLayout.nextBarVisible(login)) View.VISIBLE else View.GONE
+        playerProgress.visibility = if (LoginLayout.progressVisible(login)) View.VISIBLE else View.GONE
+        btnExpandPlayer.visibility = if (LoginLayout.expandButtonVisible(login)) View.VISIBLE else View.GONE
+        tvSongTagBadge.visibility = if (LoginLayout.songTagBadgeVisible(login)) View.VISIBLE else View.GONE
+
+        val hPad = dp(LoginLayout.centerHorizontalPaddingDp(login))
+        val vPad = dp(LoginLayout.centerVerticalPaddingDp(login))
+        val curHPad = centerColumn.paddingStart
+        val curVPad = centerColumn.paddingTop
+        if (curHPad != hPad || curVPad != vPad) {
+            centerColumn.setPaddingRelative(hPad, vPad, hPad, vPad)
+        }
+
+        (playerCard.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            val top = dp(LoginLayout.playerCardTopMarginDp(login))
+            if (it.topMargin != top) {
+                it.topMargin = top
+                playerCard.layoutParams = it
+            }
+        }
+        (webPlayer.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            val m = dp(LoginLayout.webPlayerMarginDp(login))
+            if (it.leftMargin != m || it.topMargin != m || it.rightMargin != m || it.bottomMargin != m) {
+                it.setMargins(m, m, m, m)
+                webPlayer.layoutParams = it
+            }
+        }
+        playerCard.requestLayout()
     }
 
     private fun showPage(page: Page) {
