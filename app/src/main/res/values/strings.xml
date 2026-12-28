@@ -11,7 +11,7 @@
     <string name="section_menu">메뉴</string>
     <string name="section_system">시스템</string>
     <string name="btn_settings_mic">설정 · 마이크</string>
-    <string name="btn_update">업데이트 확인 (v1.0.1)</string>
+    <string name="btn_update">업데이트 확인 (v1.0.2)</string>
     <string name="btn_fullscreen">전체화면 모드</string>
     <string name="btn_collapse">‹ 접기</string>
     <string name="btn_expand">› 펼치기</string>
@@ -26,16 +26,19 @@
     <string name="next_auto_on">다음곡 자동재생 켜짐</string>
     <string name="next_auto_off">다음곡 자동재생 꺼짐</string>
     <string name="howling_guide">하울링 주의 안내</string>
+    <string name="btn_switch_embed">반주 플레이어로 전환</string>
+    <string name="web_mode_badge">유튜브 웹 재생</string>
     <string name="mic_test">마이크 테스트</string>
     <string name="bluetooth_settings_open">블루투스 설정 열기</string>
     <string name="next_queue_label">바로 다음 예약곡</string>
     <string name="next_queue_empty">예약된 곡이 없습니다</string>
     <string name="play_next_now">예약곡 먼저 재생</string>
 
-    <string name="search_title">유튜브 노래방 검색</string>
+    <string name="search_title">유튜브 노래방 통합검색</string>
     <string name="auto_filter">반주 자동 필터</string>
     <string name="search_hint">곡 제목 · 가수 · 노래방 번호</string>
     <string name="search_button">검색</string>
+    <string name="chip_all">통합</string>
     <string name="chip_tj">TJ 노래방</string>
     <string name="chip_ky">금영</string>
     <string name="chip_mr">MR</string>

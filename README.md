@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.1
+# 피클 노래방 (Pickle Karaoke) v1.0.2
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,25 +6,31 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.1"`, `versionCode = 2`
+- **버전**: `versionName = "1.0.2"`, `versionCode = 3`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.1` → `PickleKaraoke-v1.0.1-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.2` → `PickleKaraoke-v1.0.2-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
 
+## v1.0.2 변경 사항
+- **임베드 재생 제한(오류 101/150) 시 YouTube 모바일 웹 재생으로 자동 전환**: TJ·금영 공식 채널처럼 임베드가 막힌 영상은 오류로 멈추지 않고, 같은 플레이어 WebView에서 일반 YouTube 모바일 웹 페이지(`https://m.youtube.com/watch?v=<videoId>`)를 즉시 불러와 재생합니다. 플레이어 상단 배지에 `● 유튜브 웹 재생`으로 현재 모드를 표시하고, 상단 `반주 플레이어로 전환` 버튼으로 `player.html` 임베드 플레이어에 다시 시도할 수 있습니다.
+- 웹 재생 중에도 `처음부터`(0초 재시작) · `이전곡` · `다음 곡/예약곡`(새 곡은 먼저 임베드로 시도 → 막히면 다시 웹으로 자동 전환) · 진행 바/재생 속도/반주 음량 · 자동 다음 곡이 동작합니다.
+- 웹 재생 모드에서는 `m.youtube.com` · `youtube.com` · `googlevideo.com` 등 정상 재생에 필요한 이동만 앱 안에서 허용하고 `intent://` · `vnd.youtube://` 같은 외부 앱 실행 인텐트는 막습니다. 광고 차단·유료 기능 우회·주행 제한 우회 코드는 없습니다.
+- **TJ/금영 구분 없는 `통합` 검색 기본 모드**: 기본 선택 칩이 `통합`으로 바뀌어 `"<검색어> 노래방"`(이미 `노래방`·`MR`·`TJ`·`금영`·`반주`·`karaoke` 등이 있으면 검색어 그대로) 하나로 TJ·금영·개인 MR·가사 영상이 한 번에 섞여 나옵니다. 기존 `TJ 노래방` · `금영` · `MR` · `팝송` 칩은 원할 때 눌러 좁혀 볼 수 있습니다.
+- 이전 버전(v1.0.0~v1.0.1)과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
+
 ## v1.0.1 변경 사항
 - **YouTube 오류 코드 153(Video player configuration error) 수정**: `player.html`을 `file://` 대신 `loadDataWithBaseURL("https://com.pickle.karaoke", …)`로 로드해 WebView가 임베드 요청에 `HTTP Referer`를 보내도록 했습니다.
 - `player.html`에 `<meta name="referrer" content="strict-origin-when-cross-origin">`와 `playerVars`의 `origin` · `widget_referrer`(`https://com.pickle.karaoke`)를 추가했습니다.
-- 이전 버전(v1.0.0, versionCode 1)과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## 기능
 
 ### 왼쪽 사이드바 (펼침 216dp / 접힘 64dp, 접기·펼치기 상태 저장)
 - 브랜드: `피클 노래방` / `1920x1080 · YouTube`
 - 메뉴: `노래방 화면` · `유튜브 검색` · `예약 목록 (N)` · `즐겨찾기 (N)` · `최근 부른 곡`
-- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`업데이트 확인 (v1.0.1)` 단일 알약**(사이드바 하단에 하나만) · `전체화면 모드`
+- 시스템: `설정 · 마이크` 다이얼로그 · `BT 마이크 연결됨/미연결` 상태 알약 · **`업데이트 확인 (v1.0.2)` 단일 알약**(사이드바 하단에 하나만) · `전체화면 모드`
 
 ### 중앙 YouTube 노래방 플레이어
 - `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시 (`loadDataWithBaseURL("https://com.pickle.karaoke", …)` + `strict-origin-when-cross-origin` referrer + `origin`으로 오류 153 방지)
@@ -33,7 +39,8 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 - Row 3: `재생 속도`(0.8x~1.2x) · `반주 음량`(0~100%) · `하울링 주의 안내`
 - 하단 `바로 다음 예약곡` 바 + `예약곡 먼저 재생` 버튼
 - 영상이 끝나면 예약 목록 1번 곡을 자동으로 이어 재생하고 `최근 부른 곡`에 저장
-- 임베드 재생이 막힌 영상(YouTube 오류 101/150 등)은 안내 오버레이 + `YouTube에서 열기` / `다음 예약곡 재생` 제공
+- 임베드 재생이 막힌 영상(YouTube 오류 101/150)은 같은 플레이어 영역에서 `https://m.youtube.com/watch?v=<videoId>`로 **자동 전환 재생**하고 상단 배지에 `● 유튜브 웹 재생` 표시 · `반주 플레이어로 전환` 버튼으로 임베드 재시도
+- 그 밖의 오류(100, 기타)는 안내 오버레이 + `YouTube에서 열기` / `다음 예약곡 재생` 제공
 
 ### 실시간 블루투스 마이크 + 에코 DSP (`MicEchoEngine.kt` · `EchoProcessor.kt`)
 - 스피커가 없는 블루투스 마이크 → 태블릿 스피커 출력
@@ -44,7 +51,8 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 **솔직한 한계**: 일반 Bluetooth SCO 마이크는 약 **0.1~0.3초 지연**이 있고 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커와 마이크가 가까우면 **하울링**이 생길 수 있으니 마이크 볼륨·에코 강도를 낮추세요.
 
 ### 오른쪽 패널: 유튜브 노래방 검색 + 예약 목록
-- 검색어 입력 + `반주 자동 필터` 토글 + 칩(`TJ 노래방` · `금영` · `MR` · `팝송`)
+- 검색어 입력 + `반주 자동 필터` 토글 + 칩(**`통합`**(기본) · `TJ 노래방` · `금영` · `MR` · `팝송`)
+- `통합` 모드: 브랜드 접미사 없이 `"<검색어> 노래방"`(이미 노래방 신호가 있으면 검색어 그대로)으로 TJ·금영·MR·가사 영상을 한 번에 검색
 - API 키 없이 InnerTube `POST /youtubei/v1/search` → 같은 요청 필터 없이 → `youtube.com/results` HTML의 `ytInitialData` 순으로 파싱해 실제 `videoId` · `title` · `channel` · `duration` · `thumbnail` 획득
 - 실패 시 안내 + `YouTube에서 열기 ›`(인앱 WebView `m.youtube.com` 검색 폴백 — 영상을 누르면 앱에서 재생)
 - 검색 결과 카드: `바로 재생` / `+ 예약`
@@ -68,10 +76,10 @@ JAVA_HOME=/workspace/.tool/jdk gradle :app:testDebugUnitTest :app:assembleDebug 
 
 ## 설치
 
-1. GitHub Releases `v1.0.1`에서 `PickleKaraoke-v1.0.1-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
+1. GitHub Releases `v1.0.2`에서 `PickleKaraoke-v1.0.2-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
 2. 앱 실행 → 마이크를 쓰려면 `마이크` · `주변 기기(블루투스)` 권한 허용, 블루투스 마이크는 시스템 블루투스 설정에서 페어링
-3. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.1)` → `다운로드 및 설치`
+3. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.2)` → `다운로드 및 설치`
 
 ## 단위 테스트
 
-`:app:testDebugUnitTest` — 예약 큐, 즐겨찾기/최근 곡, 검색어·자동 필터, YouTube 응답 파싱, 에코 DSP, `AppUpdater` 버전 비교·SHA-256·에셋 선택, 레이아웃/매니페스트/에셋 계약을 JUnit으로 검증합니다.
+`:app:testDebugUnitTest` — 예약 큐, 즐겨찾기/최근 곡, 검색어·자동 필터·`통합` 검색, YouTube 응답 파싱, 에코 DSP, `AppUpdater` 버전 비교·SHA-256·에셋 선택, 임베드 제한 시 웹 재생 자동 전환 정책(`WebPlayback`), 레이아웃/매니페스트/에셋 계약을 JUnit으로 검증합니다.

@@ -38,6 +38,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -62,7 +63,7 @@ class MainActivity : AppCompatActivity() {
     private var searchSeq: Int = 0
     private var lastQuery: String = ""
 
-    private var selectedChip: SearchQuery.Chip? = SearchQuery.Chip.TJ
+    private var selectedChip: SearchQuery.Chip = SearchQuery.DEFAULT_CHIP
     private var autoFilter: Boolean = true
     private var autoNext: Boolean = true
     private var currentSpeed: Float = 1.0f
@@ -72,6 +73,12 @@ class MainActivity : AppCompatActivity() {
     private var sidebarCollapsed: Boolean = false
     private var immersive: Boolean = false
     private var updating: Boolean = false
+
+    // 임베드 재생 제한(101/150) → YouTube 모바일 웹 재생 전환 상태
+    private var webMode: Boolean = false
+    private var pendingPlayVideoId: String? = null
+    private var webEndHandled: Boolean = false
+    private var defaultUserAgent: String = ""
 
     private var lastPosMs: Double = 0.0
     private var lastDurMs: Double = 0.0
@@ -106,6 +113,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNowPlayingTitle: TextView
     private lateinit var btnExpandPlayer: TextView
     private lateinit var webPlayer: WebView
+    private lateinit var tvYouTubeBadge: TextView
+    private lateinit var btnSwitchEmbed: TextView
     private lateinit var tvSongTagBadge: TextView
     private lateinit var playerErrorOverlay: View
     private lateinit var tvPlayerError: TextView
@@ -146,6 +155,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageRecent: View
     private lateinit var etSearch: EditText
     private lateinit var btnSearch: TextView
+    private lateinit var chipAll: TextView
     private lateinit var chipTJ: TextView
     private lateinit var chipKY: TextView
     private lateinit var chipMR: TextView
@@ -271,6 +281,8 @@ class MainActivity : AppCompatActivity() {
         tvNowPlayingTitle = findViewById(R.id.tvNowPlayingTitle)
         btnExpandPlayer = findViewById(R.id.btnExpandPlayer)
         webPlayer = findViewById(R.id.webPlayer)
+        tvYouTubeBadge = findViewById(R.id.tvYouTubeBadge)
+        btnSwitchEmbed = findViewById(R.id.btnSwitchEmbed)
         tvSongTagBadge = findViewById(R.id.tvSongTagBadge)
         playerErrorOverlay = findViewById(R.id.playerErrorOverlay)
         tvPlayerError = findViewById(R.id.tvPlayerError)
@@ -317,6 +329,7 @@ class MainActivity : AppCompatActivity() {
         pageRecent = findViewById(R.id.pageRecent)
         etSearch = findViewById(R.id.etSearch)
         btnSearch = findViewById(R.id.btnSearch)
+        chipAll = findViewById(R.id.chipAll)
         chipTJ = findViewById(R.id.chipTJ)
         chipKY = findViewById(R.id.chipKY)
         chipMR = findViewById(R.id.chipMR)
@@ -391,13 +404,21 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(false)
             builtInZoomControls = false
         }
+        defaultUserAgent = webPlayer.settings.userAgentString ?: ""
         webPlayer.setBackgroundColor(0xFF0D0F12.toInt())
         webPlayer.webChromeClient = WebChromeClient()
         webPlayer.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url ?: return true
+                // 외부 앱 실행 인텐트(intent://, vnd.youtube:// 등)는 main frame·서브프레임 모두 막아 WebView 안에 머문다.
+                if (WebPlayback.isBlockedExternalIntent(url.toString())) return true
                 // YouTube iframe(서브프레임)은 WebView가 그대로 로드하도록 둔다.
                 if (!request.isForMainFrame) return false
+                if (webMode) {
+                    // 웹 재생 모드: m.youtube.com / googlevideo.com 등 정상 재생에 필요한 이동만 WebView 안에서 허용한다.
+                    if (!WebPlayback.isAllowedWebPlaybackUrl(url.scheme.orEmpty(), url.host.orEmpty())) return true
+                    return false
+                }
                 // loadDataWithBaseURL의 기준 주소(https://com.pickle.karaoke)로의 이동은 WebView에 맡긴다.
                 if (url.scheme == "https" && url.host == "com.pickle.karaoke") return false
                 // 플레이어 페이지 밖으로 이동하지 않는다(iframe 내부 재생만 허용)
@@ -405,8 +426,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
         webPlayer.addJavascriptInterface(PlayerBridge(), "AndroidBridge")
-        // YouTube IFrame Player API(오류 153)는 임베드 페이지의 HTTP Referer/origin을 검사한다.
-        // file:// 로드 시 Referer가 비어 차단되므로, https 기준 주소를 가진 loadDataWithBaseURL로 로드한다.
+        loadEmbedPlayer()
+    }
+
+    /**
+     * player.html 임베드 플레이어를 로드한다.
+     * YouTube IFrame Player API(오류 153)는 임베드 페이지의 HTTP Referer/origin을 검사하므로
+     * file:// 대신 https 기준 주소를 가진 loadDataWithBaseURL로 로드한다.
+     */
+    private fun loadEmbedPlayer() {
+        webMode = false
+        playerReady = false
+        webEndHandled = false
+        mainHandler.removeCallbacks(webProgressPoll)
+        try {
+            if (defaultUserAgent.isNotEmpty()) webPlayer.settings.userAgentString = defaultUserAgent
+        } catch (_: Exception) {
+        }
+        updatePlaybackModeUi()
         val playerHtml = try {
             assets.open("player.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
         } catch (e: Exception) {
@@ -423,20 +460,26 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun onPlayerReady() {
             runOnUiThread {
+                if (webMode) return@runOnUiThread
                 playerReady = true
                 hidePlayerError()
+                val pending = pendingPlayVideoId
+                pendingPlayVideoId = null
+                if (pending != null) {
+                    eval("playVideo('${escapeJs(pending)}')")
+                }
                 applyPlaybackSettings()
             }
         }
 
         @JavascriptInterface
         fun onPlayerState(state: Int) {
-            runOnUiThread { handlePlayerState(state) }
+            runOnUiThread { if (!webMode) handlePlayerState(state) }
         }
 
         @JavascriptInterface
         fun onProgress(posMs: Double, durMs: Double) {
-            runOnUiThread { updateProgress(posMs, durMs) }
+            runOnUiThread { if (!webMode) updateProgress(posMs, durMs) }
         }
 
         @JavascriptInterface
@@ -446,15 +489,119 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun onBridgeError(code: Int) {
-            runOnUiThread { handleBridgeError(code) }
+            runOnUiThread { if (!webMode) handleBridgeError(code) }
         }
     }
 
+    /** player.html 임베드 플레이어 API 호출 (웹 재생 모드에서는 무시). */
     private fun eval(js: String) {
-        if (!::webPlayer.isInitialized) return
+        if (webMode || !::webPlayer.isInitialized) return
         try {
             webPlayer.evaluateJavascript(js, null)
         } catch (_: Exception) {
+        }
+    }
+
+    /** m.youtube.com 웹 페이지의 <video> 요소 제어용 JS (임베드 모드에서는 무시). */
+    private fun evalWeb(body: String, callback: ((String?) -> Unit)? = null) {
+        if (!webMode || !::webPlayer.isInitialized) return
+        val js = "(function(){var v=document.querySelector('video'); if(!v) return ''; $body})()"
+        try {
+            webPlayer.evaluateJavascript(js) { raw -> callback?.invoke(raw) }
+        } catch (_: Exception) {
+        }
+    }
+
+    // m.youtube.com 웹 플레이어 상태 폴링(진행 바·재생/일시정지·영상 종료 감지)
+    private val webProgressPoll = object : Runnable {
+        override fun run() {
+            if (!webMode || !::webPlayer.isInitialized) return
+            try {
+                webPlayer.evaluateJavascript(JS_WEB_STATE) { raw ->
+                    if (webMode) handleWebVideoState(raw)
+                }
+            } catch (_: Exception) {
+            }
+            mainHandler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun handleWebVideoState(raw: String?) {
+        if (raw == null || raw == "null") return
+        val text = try {
+            JSONTokener(raw).nextValue() as? String ?: return
+        } catch (_: Exception) {
+            return
+        }
+        if (text.isBlank()) return
+        val parts = text.split(",")
+        if (parts.size < 4) return
+        val t = parts[0].toDoubleOrNull() ?: return
+        val d = parts[1].toDoubleOrNull() ?: 0.0
+        val paused = parts[2] == "1"
+        val ended = parts[3] == "1"
+        if (t.isFinite() && d.isFinite() && d > 0) updateProgress(t * 1000.0, d * 1000.0)
+        if (ended) {
+            if (!webEndHandled) {
+                webEndHandled = true
+                isPlaying = false
+                updatePlayPauseButton()
+                onSongEnded()
+            }
+            return
+        }
+        if (paused == isPlaying) {
+            isPlaying = !paused
+            updatePlayPauseButton()
+        }
+    }
+
+    /** 임베드 오류 101/150 → 같은 플레이어 영역에서 일반 YouTube 모바일 웹 페이지로 자동 전환. */
+    private fun openWebPlayer(song: Song) {
+        webMode = true
+        playerReady = false
+        webEndHandled = false
+        pendingPlayVideoId = null
+        hidePlayerError()
+        isPlaying = true
+        updatePlayPauseButton()
+        updatePlaybackModeUi()
+        mainHandler.removeCallbacks(webProgressPoll)
+        try {
+            webPlayer.settings.userAgentString = WebPlayback.WEB_MODE_USER_AGENT
+        } catch (_: Exception) {
+        }
+        webPlayer.loadUrl(WebPlayback.webWatchUrl(song.videoId))
+        mainHandler.postDelayed(webProgressPoll, 1200)
+        tvNowPlayingTag.text = "● ${WebPlayback.WEB_MODE_BADGE_TEXT}" +
+            if (song.channel.isNotBlank()) " · ${song.channel}" else ""
+        toast("임베드 재생이 제한되어 유튜브 웹 재생으로 자동 전환했습니다")
+    }
+
+    /** 웹 재생 모드에서 player.html 반주 플레이어(임베드)로 복귀하고 현재 곡을 다시 재생한다. */
+    private fun switchToEmbedPlayer() {
+        val song = currentSong
+        if (song == null) {
+            loadEmbedPlayer()
+            return
+        }
+        pendingPlayVideoId = song.videoId
+        isPlaying = true
+        updatePlayPauseButton()
+        loadEmbedPlayer()
+        toast("반주 플레이어(임베드)로 전환합니다")
+    }
+
+    private fun updatePlaybackModeUi() {
+        tvYouTubeBadge.text = WebPlayback.modeBadgeText(webMode)
+        if (webMode) {
+            tvYouTubeBadge.setBackgroundResource(R.drawable.bg_pill_amber)
+            tvYouTubeBadge.setTextColor(col(R.color.amber))
+            btnSwitchEmbed.visibility = View.VISIBLE
+        } else {
+            tvYouTubeBadge.setBackgroundResource(R.drawable.bg_badge_dark)
+            tvYouTubeBadge.setTextColor(col(R.color.text_primary))
+            btnSwitchEmbed.visibility = View.GONE
         }
     }
 
@@ -470,7 +617,7 @@ class MainActivity : AppCompatActivity() {
         selectedChip = try {
             SearchQuery.Chip.valueOf(store.selectedChip)
         } catch (e: Exception) {
-            SearchQuery.Chip.TJ
+            SearchQuery.DEFAULT_CHIP
         }
 
         seekMicVol.progress = store.micVolume
@@ -514,10 +661,16 @@ class MainActivity : AppCompatActivity() {
         }
         btnErrorOpenYouTube.setOnClickListener { openCurrentOnYouTube() }
         btnErrorPlayNext.setOnClickListener { playNextFromQueue() }
+        btnSwitchEmbed.setOnClickListener { switchToEmbedPlayer() }
 
         btnRestart.setOnClickListener {
             if (currentSong == null) {
                 toast("먼저 곡을 선택하세요")
+            } else if (webMode) {
+                webEndHandled = false
+                isPlaying = true
+                updatePlayPauseButton()
+                evalWeb("v.currentTime=0; v.play(); return '';")
             } else {
                 eval("seekTo(0)")
                 eval("play()")
@@ -557,7 +710,8 @@ class MainActivity : AppCompatActivity() {
         seekAccomp.setOnSeekBarChangeListener(simpleSeek { progress ->
             store.accompanimentVolume = progress
             tvAccompVal.text = "$progress%"
-            eval("setVolume($progress)")
+            if (webMode) evalWeb("try{v.volume=${progress / 100.0};}catch(e){} return '';")
+            else eval("setVolume($progress)")
         })
         btnHowling.setOnClickListener { showHowlingDialog() }
 
@@ -581,7 +735,12 @@ class MainActivity : AppCompatActivity() {
                 val dur = lastDurMs
                 if (dur > 0 && seekBar != null) {
                     val targetSec = seekBar.progress / 1000.0 * dur / 1000.0
-                    eval("seekTo(${String.format(Locale.US, "%.2f", targetSec)})")
+                    if (webMode) {
+                        webEndHandled = false
+                        evalWeb("try{v.currentTime=${String.format(Locale.US, "%.2f", targetSec)};}catch(e){} return '';")
+                    } else {
+                        eval("seekTo(${String.format(Locale.US, "%.2f", targetSec)})")
+                    }
                 }
             }
         })
@@ -594,6 +753,7 @@ class MainActivity : AppCompatActivity() {
                 true
             } else false
         }
+        chipAll.setOnClickListener { toggleChip(SearchQuery.Chip.ALL) }
         chipTJ.setOnClickListener { toggleChip(SearchQuery.Chip.TJ) }
         chipKY.setOnClickListener { toggleChip(SearchQuery.Chip.KY) }
         chipMR.setOnClickListener { toggleChip(SearchQuery.Chip.MR) }
@@ -738,6 +898,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateChipUi() {
         val chips = listOf(
+            SearchQuery.Chip.ALL to chipAll,
             SearchQuery.Chip.TJ to chipTJ,
             SearchQuery.Chip.KY to chipKY,
             SearchQuery.Chip.MR to chipMR,
@@ -872,16 +1033,31 @@ class MainActivity : AppCompatActivity() {
         isPlaying = true
         lastPosMs = 0.0
         lastDurMs = song.durationSec * 1000.0
+        lastProgressProgress = -1
         seekProgress.progress = 0
+        webEndHandled = false
         updateNowPlayingUi()
         updatePlayPauseButton()
         updateFavoriteButton()
-        eval("playVideo('${escapeJs(song.videoId)}')")
-        applyPlaybackSettings()
+        if (webMode) {
+            // 웹 재생 중 새 곡은 먼저 player.html 임베드로 시도하고, 막히면 다시 웹으로 자동 전환된다.
+            pendingPlayVideoId = song.videoId
+            loadEmbedPlayer()
+        } else if (!playerReady) {
+            // 임베드 페이지가 아직 준비 중이면 준비되는 대로 재생한다.
+            pendingPlayVideoId = song.videoId
+        } else {
+            eval("playVideo('${escapeJs(song.videoId)}')")
+            applyPlaybackSettings()
+        }
         tvNowPlayingTag.text = "● 지금 재생 중" + if (song.channel.isNotBlank()) " · ${song.channel}" else ""
     }
 
     private fun applyPlaybackSettings() {
+        if (webMode) {
+            evalWeb("try{v.playbackRate=${String.format(Locale.US, "%.2f", currentSpeed)};}catch(e){} try{v.volume=${store.accompanimentVolume / 100.0};}catch(e){} return '';")
+            return
+        }
         eval("setRate(${String.format(Locale.US, "%.2f", currentSpeed)})")
         eval("setVolume(${store.accompanimentVolume})")
     }
@@ -892,7 +1068,20 @@ class MainActivity : AppCompatActivity() {
             toast("먼저 곡을 선택하세요")
             return
         }
-        if (isPlaying) {
+        if (webMode) {
+            if (isPlaying) {
+                evalWeb("v.pause(); return '';")
+                isPlaying = false
+            } else {
+                if (webEndHandled) {
+                    webEndHandled = false
+                    evalWeb("v.currentTime=0; v.play(); return '';")
+                } else {
+                    evalWeb("v.play(); return '';")
+                }
+                isPlaying = true
+            }
+        } else if (isPlaying) {
             eval("pause()")
             isPlaying = false
         } else {
@@ -997,6 +1186,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun handlePlayerError(code: Int) {
         val song = currentSong
+        // 101/150(임베드 재생 제한)이면 오류로 멈추지 않고 같은 플레이어 영역에서 일반 YouTube 모바일 웹 페이지로 자동 전환한다.
+        if (WebPlayback.isEmbedRestrictionError(code) && song != null && !webMode) {
+            openWebPlayer(song)
+            return
+        }
         when (code) {
             101, 150 -> showPlayerError(
                 "이 영상은 YouTube 임베드 재생이 제한되어 있습니다.",
@@ -1077,7 +1271,8 @@ class MainActivity : AppCompatActivity() {
         currentSpeed = value.coerceIn(0.8f, 1.2f)
         store.speed = currentSpeed
         updateSpeedChips()
-        eval("setRate(${String.format(Locale.US, "%.2f", currentSpeed)})")
+        if (webMode) evalWeb("try{v.playbackRate=${String.format(Locale.US, "%.2f", currentSpeed)};}catch(e){} return '';")
+        else eval("setRate(${String.format(Locale.US, "%.2f", currentSpeed)})")
     }
 
     // ---------------------------------------------------------------- 예약 목록
@@ -1120,8 +1315,9 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- 검색
     private fun toggleChip(chip: SearchQuery.Chip) {
-        selectedChip = if (selectedChip == chip) null else chip
-        store.selectedChip = (selectedChip ?: SearchQuery.Chip.TJ).name
+        // 선택된 칩을 다시 누르면 통합 검색으로 돌아간다. 통합은 항상 기본 선택 상태를 유지한다.
+        selectedChip = if (selectedChip == chip) SearchQuery.DEFAULT_CHIP else chip
+        store.selectedChip = selectedChip.name
         updateChipUi()
         if (etSearch.text.toString().isNotBlank() && rawResults.isNotEmpty()) {
             // 칩이 바뀌면 같은 검색어로 다시 검색한다
@@ -1618,5 +1814,12 @@ class MainActivity : AppCompatActivity() {
         const val PAUSED = 2
         const val BUFFERING = 3
         const val CUED = 5
+    }
+
+    private companion object {
+        /** m.youtube.com 웹 플레이어 상태: 현재시간(초),길이(초),일시정지(1/0),종료(1/0) */
+        const val JS_WEB_STATE =
+            "(function(){var v=document.querySelector('video'); if(!v) return ''; " +
+                "return v.currentTime+','+v.duration+','+(v.paused?'1':'0')+','+(v.ended?'1':'0');})()"
     }
 }

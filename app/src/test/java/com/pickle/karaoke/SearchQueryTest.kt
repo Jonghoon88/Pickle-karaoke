@@ -37,6 +37,26 @@ class SearchQueryTest {
     }
 
     @Test
+    fun unifiedChipIsDefaultAndAddsOnlyKaraokeKeyword() {
+        // 기본 선택은 통합(ALL)이다
+        assertEquals(SearchQuery.Chip.ALL, SearchQuery.DEFAULT_CHIP)
+        assertEquals("통합", SearchQuery.DEFAULT_CHIP.label)
+        assertTrue(SearchQuery.DEFAULT_CHIP.suffix.isEmpty())
+        // 통합 모드에서는 TJ/금영 브랜드 접미사를 붙이지 않고 "<검색어> 노래방"만 만든다
+        assertEquals("응급실 노래방", SearchQuery.buildQuery("응급실", SearchQuery.DEFAULT_CHIP, autoFilter = true))
+        assertEquals("응급실", SearchQuery.buildQuery("응급실", SearchQuery.DEFAULT_CHIP, autoFilter = false))
+        // 이미 노래방/반주 신호가 있으면 검색어 그대로
+        assertEquals("응급실 노래방", SearchQuery.buildQuery("응급실 노래방", SearchQuery.Chip.ALL, autoFilter = true))
+        assertEquals("임영웅 MR", SearchQuery.buildQuery("임영웅 MR", SearchQuery.Chip.ALL, autoFilter = true))
+        assertEquals("아이유 금영", SearchQuery.buildQuery("아이유 금영", SearchQuery.Chip.ALL, autoFilter = true))
+        assertEquals("yesterday karaoke", SearchQuery.buildQuery("yesterday karaoke", SearchQuery.Chip.ALL, autoFilter = true))
+        assertEquals("그 노래 반주", SearchQuery.buildQuery("그 노래 반주", SearchQuery.Chip.ALL, autoFilter = true))
+        // 통합 결과에는 TJ·금영·MR·가사 영상이 함께 남는다
+        assertFalse(SearchQuery.buildQuery("응급실", SearchQuery.Chip.ALL, autoFilter = true).lowercase().contains("tj"))
+        assertFalse(SearchQuery.buildQuery("응급실", SearchQuery.Chip.ALL, autoFilter = true).contains("금영"))
+    }
+
+    @Test
     fun buildQueryBlankRawReturnsEmpty() {
         assertEquals("", SearchQuery.buildQuery("   ", SearchQuery.Chip.TJ, autoFilter = true))
         assertEquals("", SearchQuery.buildQuery("", null, autoFilter = true))

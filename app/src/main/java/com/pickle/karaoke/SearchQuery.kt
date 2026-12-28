@@ -7,11 +7,16 @@ import java.util.Locale
  */
 object SearchQuery {
     enum class Chip(val label: String, val suffix: String) {
+        /** 기본 모드: TJ·금영 구분 없이 "<검색어> 노래방"으로 통합 검색 */
+        ALL("통합", ""),
         TJ("TJ 노래방", "TJ 노래방"),
         KY("금영", "금영 노래방"),
         MR("MR", "MR 반주"),
         POP("팝송", "karaoke"),
     }
+
+    /** 기본 선택 칩은 통합 검색. */
+    val DEFAULT_CHIP: Chip = Chip.ALL
 
     private val KARAOKE_SIGNALS = listOf(
         "tj", "금영", "ky", "노래방", "반주", "mr", "karaoke", "가라오케",
@@ -26,14 +31,15 @@ object SearchQuery {
 
     /**
      * 최종 검색어.
-     * - 칩을 고르면 해당 칩의 키워드를 붙인다.
+     * - 통합(ALL) 칩은 브랜드 접미사를 붙이지 않는다 → TJ·금영·개인 MR·가사 영상이 한 번에 섞여 나온다.
+     * - TJ/금영/MR/팝송 칩을 고르면 해당 칩의 키워드를 붙인다.
      * - 반주 자동 필터가 켜져 있고 검색어에 아직 노래방/반주 신호가 없으면 `노래방`을 붙인다.
      * - 원문이 비어 있으면 빈 문자열(검색하지 않음).
      */
     fun buildQuery(raw: String, chip: Chip?, autoFilter: Boolean): String {
         val base = raw.trim()
         if (base.isEmpty()) return ""
-        val withChip = if (chip != null) "$base ${chip.suffix}" else base
+        val withChip = if (chip != null && chip.suffix.isNotBlank()) "$base ${chip.suffix}" else base
         if (!autoFilter) return withChip.trim()
         val lower = withChip.lowercase(Locale.US)
         val already = KARAOKE_SIGNALS.any { lower.contains(it) }

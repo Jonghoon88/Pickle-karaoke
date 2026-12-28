@@ -40,8 +40,8 @@ class LayoutContractTest {
         assertTrue(gradle.contains("compileSdk 34"))
         assertTrue(gradle.contains("minSdk 26"))
         assertTrue(gradle.contains("targetSdk 34"))
-        assertTrue(gradle.contains("versionCode 2"))
-        assertTrue(Regex("versionName\\s+\"1\\.0\\.1\"").containsMatchIn(gradle))
+        assertTrue(gradle.contains("versionCode 3"))
+        assertTrue(Regex("versionName\\s+\"1\\.0\\.2\"").containsMatchIn(gradle))
     }
 
     @Test
@@ -68,8 +68,8 @@ class LayoutContractTest {
     fun updateButtonExistsOnlyOnceAndLivesInSidebar() {
         val layout = read("src/main/res/layout/activity_main.xml")
         assertEquals(1, occurrences(layout, "android:id=\"@+id/btnUpdate\""))
-        assertEquals(1, occurrences(layout, "업데이트 확인 (v1.0.1)"))
-        assertEquals(0, occurrences(layout, "업데이트 확인 (").let { if (occurrences(layout, "업데이트 확인 (v1.0.1)") == 1) 0 else 1 })
+        assertEquals(1, occurrences(layout, "업데이트 확인 (v1.0.2)"))
+        assertEquals(0, occurrences(layout, "업데이트 확인 (").let { if (occurrences(layout, "업데이트 확인 (v1.0.2)") == 1) 0 else 1 })
         // 사이드바 LinearLayout 안에 btnUpdate가 있다
         val sidebarStart = layout.indexOf("android:id=\"@+id/sidebar\"")
         val centerStart = layout.indexOf("android:id=\"@+id/centerColumn\"")
@@ -101,6 +101,7 @@ class LayoutContractTest {
             "seekAccomp", "tvAccompVal", "btnHowling",
             "tvNextTitle", "tvNextSub", "btnPlayNextNow",
             "playerErrorOverlay", "btnErrorOpenYouTube", "btnErrorPlayNext",
+            "tvYouTubeBadge", "btnSwitchEmbed",
         )) {
             assertTrue("@+id/$id 없음", layout.contains("@+id/$id"))
         }
@@ -110,7 +111,7 @@ class LayoutContractTest {
     fun rightPanelContainsSearchQueueAndLibraryPages() {
         val layout = read("src/main/res/layout/activity_main.xml")
         for (id in listOf(
-            "rvResults", "etSearch", "btnSearch", "chipTJ", "chipKY", "chipMR", "chipPop", "btnAutoFilter",
+            "rvResults", "etSearch", "btnSearch", "chipAll", "chipTJ", "chipKY", "chipMR", "chipPop", "btnAutoFilter",
             "tvResultsCount", "btnOpenWebSearch", "tvSearchStatus",
             "rvQueue", "tvQueueTitle", "btnClearQueue",
             "pageFavorites", "rvFavorites", "tvFavTitle",
@@ -126,8 +127,8 @@ class LayoutContractTest {
         val strings = read("src/main/res/values/strings.xml")
         for (label in listOf(
             "피클 노래방", "1920x1080 · YouTube", "노래방 화면", "유튜브 검색", "예약 목록", "즐겨찾기", "최근 부른 곡",
-            "설정 · 마이크", "BT 마이크 연결됨", "BT 마이크 미연결", "업데이트 확인 (v1.0.1)", "전체화면 모드",
-            "TJ 노래방", "금영", "MR", "팝송", "반주 자동 필터",
+            "설정 · 마이크", "BT 마이크 연결됨", "BT 마이크 미연결", "업데이트 확인 (v1.0.2)", "전체화면 모드",
+            "통합", "TJ 노래방", "금영", "MR", "팝송", "반주 자동 필터", "반주 플레이어로 전환",
             "마이크 테스트", "하울링 주의 안내", "하울링 · 지연 주의 안내", "블루투스 설정 열기",
             "예약곡 먼저 재생", "바로 다음 예약곡",
         )) {
@@ -220,9 +221,9 @@ class LayoutContractTest {
     @Test
     fun readmeDocumentsVersionAndBuild() {
         val readme = read("../README.md")
-        assertTrue(readme.contains("v1.0.1"))
+        assertTrue(readme.contains("v1.0.2"))
         assertTrue(readme.contains("com.pickle.karaoke"))
-        assertTrue(readme.contains("PickleKaraoke-v1.0.1-dark.apk") || readme.contains("PickleKaraoke-v1.0.1"))
+        assertTrue(readme.contains("PickleKaraoke-v1.0.2-dark.apk") || readme.contains("PickleKaraoke-v1.0.2"))
     }
 
     @Test
@@ -234,6 +235,42 @@ class LayoutContractTest {
         val html = read("src/main/assets/player.html")
         assertTrue(html.contains("-999"))
     }
+
+    @Test
+    fun unifiedSearchChipIsDefaultInMainAndLayout() {
+        val layout = read("src/main/res/layout/activity_main.xml")
+        // 레이아웃 기본 선택(굵은 선택 배경)은 chipAll, chipTJ는 비선택)
+        val chipAllBlock = layout.substringAfter("android:id=\"@+id/chipAll\"").substringBefore("/>")
+        val chipTjBlock = layout.substringAfter("android:id=\"@+id/chipTJ\"").substringBefore("/>");
+        assertTrue(chipAllBlock.contains("@drawable/bg_chip_selected"))
+        assertTrue(chipTjBlock.contains("@drawable/bg_chip\""))
+        // chipAll이 chipTJ보다 먼저 나온다
+        assertTrue(layout.indexOf("@+id/chipAll") < layout.indexOf("@+id/chipTJ"))
+        val activity = read("src/main/java/com/pickle/karaoke/MainActivity.kt")
+        assertTrue(activity.contains("SearchQuery.DEFAULT_CHIP"))
+        val query = read("src/main/java/com/pickle/karaoke/SearchQuery.kt")
+        assertTrue(query.contains("ALL(\"통합\""))
+        assertTrue(query.contains("val DEFAULT_CHIP: Chip = Chip.ALL"))
+    }
+
+    @Test
+    fun embedRestrictedErrorsAutoSwitchToYoutubeWebPage() {
+        val activity = read("src/main/java/com/pickle/karaoke/MainActivity.kt")
+        assertTrue("오류 101/150은 웹 플레이어로 자동 전환해야 합니다", activity.contains("WebPlayback.isEmbedRestrictionError(code)"))
+        assertTrue(activity.contains("openWebPlayer(song)"))
+        assertTrue("같은 플레이어 WebView에 m.youtube.com을 로드해야 합니다", activity.contains("webPlayer.loadUrl(WebPlayback.webWatchUrl(song.videoId))"))
+        assertTrue(activity.contains("WebPlayback.WEB_MODE_BADGE_TEXT"))
+        assertTrue(activity.contains("WebPlayback.modeBadgeText(webMode)"))
+        assertTrue(activity.contains("btnSwitchEmbed.setOnClickListener { switchToEmbedPlayer() }"))
+        assertTrue("웹 모드에서 player.html 반주 플레이어로 복귀해야 합니다", activity.contains("loadEmbedPlayer()"))
+        assertTrue("웹 모드에서도 다음 곡/예약곡/이전 곡이 playSong을 거쳐 임베드를 먼저 시도해야 합니다", activity.contains("pendingPlayVideoId = song.videoId"))
+        assertTrue("외부 앱 인텐트/비재생 호스트 차단", activity.contains("WebPlayback.isBlockedExternalIntent(url.toString())"))
+        assertTrue(activity.contains("WebPlayback.isAllowedWebPlaybackUrl(url.scheme.orEmpty(), url.host.orEmpty())"))
+        assertTrue("웹 플레이어 종료를 감지해 다음 곡으로 넘어가야 합니다", activity.contains("webEndHandled"))
+        val web = read("src/main/java/com/pickle/karaoke/WebPlayback.kt")
+        assertFalse("광고 차단/프리미엄 우회 코드 금지", web.contains("adblock") || web.contains("premium"))
+    }
+
 
     @Test
     fun noKeystoreOrSecretCommitted() {

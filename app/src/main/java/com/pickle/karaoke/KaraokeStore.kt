@@ -50,7 +50,7 @@ class KaraokeStore(context: Context) {
         set(value) { prefs.edit().putBoolean(KEY_SIDEBAR_COLLAPSED, value).apply() }
 
     var selectedChip: String
-        get() = prefs.getString(KEY_CHIP, SearchQuery.Chip.TJ.name) ?: SearchQuery.Chip.TJ.name
+        get() = prefs.getString(KEY_CHIP, SearchQuery.DEFAULT_CHIP.name) ?: SearchQuery.DEFAULT_CHIP.name
         set(value) { prefs.edit().putString(KEY_CHIP, value).apply() }
 
     companion object {
