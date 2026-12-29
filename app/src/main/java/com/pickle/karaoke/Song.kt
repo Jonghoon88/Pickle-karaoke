@@ -14,6 +14,8 @@ data class Song(
     val durationSec: Int = 0,
     val thumbnailUrl: String = "",
     val tag: String = "",
+    /** YouTube 채널 ID(있으면 차단 채널 기억에 함께 사용). */
+    val channelId: String = "",
 ) {
     val durationLabel: String get() = YouTubeSearchParser.formatDuration(durationSec)
 
@@ -31,6 +33,7 @@ object SongJson {
         put("durationSec", song.durationSec)
         put("thumbnailUrl", song.thumbnailUrl)
         put("tag", song.tag)
+        put("channelId", song.channelId)
     }
 
     fun fromJson(o: JSONObject): Song? {
@@ -43,6 +46,7 @@ object SongJson {
             durationSec = o.optInt("durationSec", 0).coerceAtLeast(0),
             thumbnailUrl = o.optString("thumbnailUrl"),
             tag = o.optString("tag"),
+            channelId = o.optString("channelId"),
         )
     }
 

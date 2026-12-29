@@ -62,6 +62,19 @@ class KaraokeStore(context: Context) {
                 .apply()
         }
 
+    /**
+     * 사용자가 앱 설정에서 직접 입력한 YouTube Data API v3 키. 기기 `SharedPreferences`에만 저장한다.
+     * 비어 있으면 기존(InnerTube·HTML) 검색 + 임베드 차단 기억으로 동작한다.
+     */
+    var youtubeApiKey: String
+        get() = prefs.getString(KEY_YOUTUBE_API_KEY, "") ?: ""
+        set(value) { prefs.edit().putString(KEY_YOUTUBE_API_KEY, value.trim()).apply() }
+
+    /** 임베드 재생 실패 영상·채널 기억(자동 스킵·검색 숨김용). */
+    var embedBlocklist: EmbedBlocklist
+        get() = EmbedBlocklist.fromJson(prefs.getString(KEY_EMBED_BLOCKLIST, null))
+        set(value) { prefs.edit().putString(KEY_EMBED_BLOCKLIST, EmbedBlocklist.toJson(value)).apply() }
+
     companion object {
         const val PREFS_NAME = "pickle_karaoke"
         private const val KEY_QUEUE = "queue_json"
@@ -75,5 +88,7 @@ class KaraokeStore(context: Context) {
         private const val KEY_SPEED = "playback_speed"
         private const val KEY_SIDEBAR_COLLAPSED = "sidebar_collapsed"
         private const val KEY_CHIP = "selected_chip"
+        private const val KEY_YOUTUBE_API_KEY = "youtube_api_key"
+        private const val KEY_EMBED_BLOCKLIST = "embed_blocklist_json"
     }
 }

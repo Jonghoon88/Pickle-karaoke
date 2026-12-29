@@ -40,8 +40,8 @@ class LayoutContractTest {
         assertTrue(gradle.contains("compileSdk 34"))
         assertTrue(gradle.contains("minSdk 26"))
         assertTrue(gradle.contains("targetSdk 34"))
-        assertTrue(gradle.contains("versionCode 6"))
-        assertTrue(Regex("versionName\\s+\"1\\.0\\.5\"").containsMatchIn(gradle))
+        assertTrue(gradle.contains("versionCode 7"))
+        assertTrue(Regex("versionName\\s+\"1\\.0\\.6\"").containsMatchIn(gradle))
     }
 
     @Test
@@ -68,8 +68,8 @@ class LayoutContractTest {
     fun updateButtonExistsOnlyOnceAndLivesInSidebar() {
         val layout = read("src/main/res/layout/activity_main.xml")
         assertEquals(1, occurrences(layout, "android:id=\"@+id/btnUpdate\""))
-        assertEquals(1, occurrences(layout, "업데이트 확인 (v1.0.5)"))
-        assertEquals(0, occurrences(layout, "업데이트 확인 (").let { if (occurrences(layout, "업데이트 확인 (v1.0.5)") == 1) 0 else 1 })
+        assertEquals(1, occurrences(layout, "업데이트 확인 (v1.0.6)"))
+        assertEquals(0, occurrences(layout, "업데이트 확인 (").let { if (occurrences(layout, "업데이트 확인 (v1.0.6)") == 1) 0 else 1 })
         // 사이드바 LinearLayout 안에 btnUpdate가 있다
         val sidebarStart = layout.indexOf("android:id=\"@+id/sidebar\"")
         val centerStart = layout.indexOf("android:id=\"@+id/centerColumn\"")
@@ -127,7 +127,7 @@ class LayoutContractTest {
         val strings = read("src/main/res/values/strings.xml")
         for (label in listOf(
             "피클 노래방", "1920x1080 · YouTube", "노래방 화면", "유튜브 검색", "예약 목록", "즐겨찾기", "최근 부른 곡",
-            "설정 · 마이크", "BT 마이크 연결됨", "BT 마이크 미연결", "업데이트 확인 (v1.0.5)", "전체화면 모드",
+            "설정 · 마이크", "BT 마이크 연결됨", "BT 마이크 미연결", "업데이트 확인 (v1.0.6)", "전체화면 모드",
             "YouTube 로그인",
             "통합", "TJ 노래방", "금영", "MR", "팝송", "반주 자동 필터", "반주 플레이어로 전환",
             "마이크 테스트", "하울링 주의 안내", "하울링 · 지연 주의 안내", "블루투스 설정 열기",
@@ -222,9 +222,9 @@ class LayoutContractTest {
     @Test
     fun readmeDocumentsVersionAndBuild() {
         val readme = read("../README.md")
-        assertTrue(readme.contains("v1.0.5"))
+        assertTrue(readme.contains("v1.0.6"))
         assertTrue(readme.contains("com.pickle.karaoke"))
-        assertTrue(readme.contains("PickleKaraoke-v1.0.5-dark.apk") || readme.contains("PickleKaraoke-v1.0.5"))
+        assertTrue(readme.contains("PickleKaraoke-v1.0.6-dark.apk") || readme.contains("PickleKaraoke-v1.0.6"))
     }
 
     @Test
@@ -255,11 +255,21 @@ class LayoutContractTest {
     }
 
     @Test
-    fun embedRestrictedErrorsAutoSwitchToYoutubeWebPage() {
+    fun embedBlockedErrorsAreRememberedAndAutoSkippedNotWebSwitched() {
         val activity = read("src/main/java/com/pickle/karaoke/MainActivity.kt")
-        assertTrue("오류 101/150은 웹 플레이어로 자동 전환해야 합니다", activity.contains("WebPlayback.isEmbedRestrictionError(code)"))
-        assertTrue(activity.contains("openWebPlayer(song)"))
-        assertTrue("같은 플레이어 WebView에 m.youtube.com을 로드해야 합니다", activity.contains("webPlayer.loadUrl(WebPlayback.webWatchUrl(song.videoId))"))
+        assertTrue("임베드 오류 101/150/153은 차단 기억 + 자동 스킵 정책으로 처리해야 합니다", activity.contains("EmbedSkipPolicy.isEmbedBlockedError(code)"))
+        assertTrue(activity.contains("handleEmbedBlocked(song, code)"))
+        val handler = activity.substringAfter("private fun handleEmbedBlocked(").substringBefore("private fun handleBridgeError")
+        assertTrue("실패 영상·채널을 기기에 기억해야 합니다", handler.contains("EmbedBlocklist.recordFailure(store.embedBlocklist, song)"))
+        assertTrue(handler.contains("store.embedBlocklist = updated"))
+        assertTrue(handler.contains("EmbedSkipPolicy.canAutoSkip(autoSkipAttempts)"))
+        assertTrue(handler.contains("EmbedSkipPolicy.nextCandidate("))
+        assertTrue(handler.contains("EmbedSkipPolicy.AUTO_SKIP_TOAST"))
+        assertTrue(handler.contains("playSong(next, rememberPrevious = false, fromAutoSkip = true)"))
+        assertFalse("오류 시 검은 웹 재생 화면으로 무조건 자동 전환하면 안 됩니다", handler.contains("openWebPlayer("))
+        assertTrue("같은 플레이어 WebView에 m.youtube.com을 수동 버튼으로 로드해야 합니다", activity.contains("webPlayer.loadUrl(WebPlayback.webWatchUrl(song.videoId))"))
+        assertTrue(activity.contains("btnQuickWeb.setOnClickListener { openCurrentInWebPlayer() }"))
+        assertTrue(activity.contains("btnErrorOpenWeb.setOnClickListener { openCurrentInWebPlayer() }"))
         assertTrue(activity.contains("WebPlayback.WEB_MODE_BADGE_TEXT"))
         assertTrue(activity.contains("WebPlayback.modeBadgeText(webMode)"))
         assertTrue(activity.contains("btnSwitchEmbed.setOnClickListener { switchToEmbedPlayer() }"))

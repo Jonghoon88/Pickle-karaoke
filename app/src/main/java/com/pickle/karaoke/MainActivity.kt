@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private var playerReady: Boolean = false
 
     private var rawResults: List<Song> = emptyList()
+    private var lastSearchUsedApi: Boolean = false
     private var searchInFlight: Boolean = false
     private var searchSeq: Int = 0
     private var lastQuery: String = ""
@@ -77,7 +78,11 @@ class MainActivity : AppCompatActivity() {
     private var immersive: Boolean = false
     private var updating: Boolean = false
 
-    // 임베드 재생 제한(101/150) → YouTube 모바일 웹 재생 전환 상태
+    // 임베드 재생 제한 오류(101/150/153) → 차단 기억·다음 후보 자동 전환 상태
+    private var autoSkipAttempts: Int = 0
+    private val autoSkipTried: MutableSet<String> = mutableSetOf()
+
+    // 웹 재생 모드 전환 상태 (수동 `유튜브 웹 재생` 버튼·`반주 플레이어로 전환` 복귀)
     private var webMode: Boolean = false
     // YouTube 로그인 화면 상태(같은 webPlayer WebView 사용, webMode = true)
     private var loginMode: Boolean = false
@@ -119,6 +124,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNowPlayingTitle: TextView
     private lateinit var btnQuickYouTubeApp: TextView
     private lateinit var btnQuickBrowser: TextView
+    private lateinit var btnQuickWeb: TextView
     private lateinit var btnExpandPlayer: TextView
     private lateinit var centerColumn: View
     private lateinit var playerCard: View
@@ -130,6 +136,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var playerErrorOverlay: View
     private lateinit var tvPlayerError: TextView
     private lateinit var tvPlayerErrorDetail: TextView
+    private lateinit var btnErrorOpenWeb: TextView
     private lateinit var btnErrorOpenYouTube: TextView
     private lateinit var btnErrorPlayNext: TextView
     private lateinit var tvPos: TextView
@@ -203,6 +210,9 @@ class MainActivity : AppCompatActivity() {
     private var dlgOutputs: TextView? = null
     private var dlgInputInfo: TextView? = null
     private var dlgMicTest: TextView? = null
+    private var dlgApiKeyInput: EditText? = null
+    private var dlgApiKeyStatus: TextView? = null
+    private var dlgBlocklistStatus: TextView? = null
 
     private var webSearchDialog: Dialog? = null
     private var webSearchView: WebView? = null
@@ -305,6 +315,7 @@ class MainActivity : AppCompatActivity() {
         tvNowPlayingTitle = findViewById(R.id.tvNowPlayingTitle)
         btnQuickYouTubeApp = findViewById(R.id.btnQuickYouTubeApp)
         btnQuickBrowser = findViewById(R.id.btnQuickBrowser)
+        btnQuickWeb = findViewById(R.id.btnQuickWeb)
         btnExpandPlayer = findViewById(R.id.btnExpandPlayer)
         centerColumn = findViewById(R.id.centerColumn)
         playerCard = findViewById(R.id.playerCard)
@@ -316,6 +327,7 @@ class MainActivity : AppCompatActivity() {
         playerErrorOverlay = findViewById(R.id.playerErrorOverlay)
         tvPlayerError = findViewById(R.id.tvPlayerError)
         tvPlayerErrorDetail = findViewById(R.id.tvPlayerErrorDetail)
+        btnErrorOpenWeb = findViewById(R.id.btnErrorOpenWeb)
         btnErrorOpenYouTube = findViewById(R.id.btnErrorOpenYouTube)
         btnErrorPlayNext = findViewById(R.id.btnErrorPlayNext)
         tvPos = findViewById(R.id.tvPos)
@@ -637,7 +649,23 @@ class MainActivity : AppCompatActivity() {
         mainHandler.postDelayed(webProgressPoll, 1200)
         tvNowPlayingTag.text = "● ${WebPlayback.WEB_MODE_BADGE_TEXT}" +
             if (song.channel.isNotBlank()) " · ${song.channel}" else ""
-        toast("임베드 재생이 제한되어 유튜브 웹 재생으로 자동 전환했습니다")
+        toast("유튜브 웹 재생으로 열었습니다")
+    }
+
+    /**
+     * `유튜브 웹 재생` 버튼(플레이어 상단·오류 오버레이)을 사용자가 직접 눌렀을 때만
+     * 같은 플레이어 영역에서 일반 YouTube 모바일 웹 페이지로 전환한다.
+     */
+    private fun openCurrentInWebPlayer() {
+        val song = currentSong
+        if (song == null) {
+            toast("먼저 곡을 선택하세요")
+            return
+        }
+        rememberPlayed(song)
+        autoSkipAttempts = 0
+        autoSkipTried.clear()
+        openWebPlayer(song)
     }
 
     /** 웹 재생 모드에서 player.html 반주 플레이어(임베드)로 복귀하고 현재 곡을 다시 재생한다. */
@@ -776,10 +804,12 @@ class MainActivity : AppCompatActivity() {
         // 플레이어
         btnQuickYouTubeApp.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.YOUTUBE_APP) }
         btnQuickBrowser.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.BROWSER) }
+        btnQuickWeb.setOnClickListener { openCurrentInWebPlayer() }
         btnExpandPlayer.setOnClickListener {
             expandedPlayer = !expandedPlayer
             applyExpandedPlayer()
         }
+        btnErrorOpenWeb.setOnClickListener { openCurrentInWebPlayer() }
         btnErrorOpenYouTube.setOnClickListener { openCurrentOnYouTube() }
         btnErrorPlayNext.setOnClickListener { playNextFromQueue() }
         btnSwitchEmbed.setOnClickListener { switchToEmbedPlayer() }
@@ -1193,7 +1223,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------------------------------------------------------------- 재생
-    private fun playSong(song: Song, rememberPrevious: Boolean = true) {
+    private fun playSong(song: Song, rememberPrevious: Boolean = true, fromAutoSkip: Boolean = false) {
+        if (!fromAutoSkip) {
+            // 사용자가 직접 고른 곡마다 자동 스킵 시도를 새로 센다(1곡당 최대 5회).
+            autoSkipAttempts = 0
+            autoSkipTried.clear()
+        }
         val previous = currentSong
         if (rememberPrevious && previous != null && previous.videoId != song.videoId) {
             rememberPlayed(previous)
@@ -1377,15 +1412,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun handlePlayerError(code: Int) {
         val song = currentSong
-        // 101/150(임베드 재생 제한)이면 오류로 멈추지 않고 같은 플레이어 영역에서 일반 YouTube 모바일 웹 페이지로 자동 전환한다.
-        if (WebPlayback.isEmbedRestrictionError(code) && song != null && !webMode) {
-            openWebPlayer(song)
+        // 101/150/153(임베드 제한·설정 오류)이면 검은 웹 화면으로 떨어뜨리지 않고,
+        // 차단 기억에 기록한 뒤 현재 검색 결과의 다음 임베드 허용 후보로 자동 전환한다.
+        if (EmbedSkipPolicy.isEmbedBlockedError(code) && song != null && !webMode) {
+            handleEmbedBlocked(song, code)
             return
         }
         when (code) {
-            101, 150 -> showPlayerError(
+            101, 150, 153 -> showPlayerError(
                 "이 영상은 YouTube 임베드 재생이 제한되어 있습니다.",
-                "'${song?.title ?: "선택한 곡"}'은(는) YouTube 정책상 앱 안에서 재생할 수 없습니다. 다른 검색 결과를 선택하거나 YouTube에서 열어 주세요."
+                "'${song?.title ?: "선택한 곡"}'은(는) YouTube 정책상 앱 안 임베드로 재생할 수 없습니다. '유튜브 웹 재생'·'YouTube에서 열기'로 재생하거나 다른 검색 결과를 선택해 주세요."
             )
             100 -> showPlayerError(
                 "영상을 찾을 수 없습니다.",
@@ -1396,6 +1432,38 @@ class MainActivity : AppCompatActivity() {
                 "다른 검색 결과를 선택하거나 YouTube에서 열어 주세요."
             )
         }
+    }
+
+    /**
+     * 임베드 재생 오류(101/150/153): 실패한 영상·채널을 기기에 기억하고,
+     * 현재 검색 결과에서 다음 임베드 허용 후보를 찾아 자동으로 이어 재생한다.
+     * 자동 스킵은 사용자가 고른 곡당 최대 [EmbedSkipPolicy.MAX_AUTO_SKIPS]회까지만 시도한다.
+     */
+    private fun handleEmbedBlocked(song: Song, code: Int) {
+        val updated = EmbedBlocklist.recordFailure(store.embedBlocklist, song)
+        store.embedBlocklist = updated
+        // 차단 목록이 바뀌었으니 검색 결과에서 실패한 영상을 바로 숨긴다.
+        applyFilterToCurrentResults()
+        if (!EmbedSkipPolicy.canAutoSkip(autoSkipAttempts)) {
+            showPlayerError(
+                EmbedSkipPolicy.LIMIT_TITLE,
+                "임베드 차단 영상이 계속되어 자동 전환을 멈췄습니다. '유튜브 웹 재생' 또는 'YouTube에서 열기'로 직접 재생하거나 다른 곡을 골라 주세요. (오류 $code)"
+            )
+            return
+        }
+        autoSkipTried.add(song.videoId)
+        val ordered = SearchQuery.filterResults(rawResults, autoFilter)
+        val next = EmbedSkipPolicy.nextCandidate(song, ordered, autoSkipTried, updated)
+        if (next == null) {
+            showPlayerError(
+                EmbedSkipPolicy.NO_CANDIDATE_TITLE,
+                "'${song.title}'은(는) 임베드로 재생할 수 없어 차단 목록에 기억했습니다. 다음 검색부터 자동으로 숨겨집니다. '유튜브 웹 재생' 또는 'YouTube에서 열기'로 직접 재생하거나 다른 곡을 골라 주세요. (오류 $code)"
+            )
+            return
+        }
+        autoSkipAttempts += 1
+        toast(EmbedSkipPolicy.AUTO_SKIP_TOAST)
+        playSong(next, rememberPrevious = false, fromAutoSkip = true)
     }
 
     private fun handleBridgeError(code: Int) {
@@ -1618,41 +1686,63 @@ class MainActivity : AppCompatActivity() {
         btnSearch.isEnabled = false
 
         executor.execute {
-            try {
-                val songs = YouTubeSearchClient.search(query)
-                runOnUiThread {
-                    if (seq != searchSeq) return@runOnUiThread
-                    searchInFlight = false
-                    btnSearch.isEnabled = true
-                    rawResults = songs
-                    applyFilterToCurrentResults()
-                    if (songs.isEmpty()) {
-                        showSearchStatus("검색 결과가 없습니다. 검색어를 바꾸거나 'YouTube에서 열기'로 직접 찾아보세요.", showWebButton = true)
-                    }
+            val apiKey = store.youtubeApiKey
+            var apiFailure: YouTubeDataApi.ApiException? = null
+            var songs: List<Song>? = null
+            var usedApi = false
+            if (YouTubeDataApi.isConfigured(apiKey)) {
+                try {
+                    // 키가 있으면 YouTube Data API v3(videoEmbeddable=true)로 임베드 허용 영상만 받아온다.
+                    songs = YouTubeDataApi.search(apiKey, query)
+                    usedApi = true
+                } catch (e: YouTubeDataApi.ApiException) {
+                    apiFailure = e
                 }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    if (seq != searchSeq) return@runOnUiThread
-                    searchInFlight = false
-                    btnSearch.isEnabled = true
+            }
+            if (songs == null) {
+                // 키가 없거나 API 오류(키 오류·쿼터 초과·429 등)면 기존 검색으로 안전하게 폴백한다.
+                songs = try {
+                    YouTubeSearchClient.search(query)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            val finalSongs = songs
+            val failure = apiFailure
+            runOnUiThread {
+                if (seq != searchSeq) return@runOnUiThread
+                searchInFlight = false
+                btnSearch.isEnabled = true
+                if (failure != null) toast(failure.userMessage)
+                if (finalSongs == null) {
                     rawResults = emptyList()
+                    lastSearchUsedApi = false
                     applyFilterToCurrentResults()
                     showSearchStatus("YouTube 검색을 불러오지 못했습니다. 네트워크를 확인하거나 'YouTube에서 열기'로 직접 찾아보세요.", showWebButton = true)
+                    return@runOnUiThread
+                }
+                rawResults = finalSongs
+                lastSearchUsedApi = usedApi
+                applyFilterToCurrentResults()
+                if (finalSongs.isEmpty()) {
+                    showSearchStatus("검색 결과가 없습니다. 검색어를 바꾸거나 'YouTube에서 열기'로 직접 찾아보세요.", showWebButton = true)
                 }
             }
         }
     }
 
     private fun applyFilterToCurrentResults() {
-        val filtered = SearchQuery.filterResults(rawResults, autoFilter)
+        val autoFiltered = SearchQuery.filterResults(rawResults, autoFilter)
+        val filtered = EmbedBlocklist.apply(autoFiltered, store.embedBlocklist)
+        val blocklistHidden = EmbedBlocklist.countHidden(autoFiltered, store.embedBlocklist)
         resultsAdapter?.submit(filtered)
-        tvResultsCount.text = if (filtered.size == rawResults.size) {
-            "검색 결과 (${filtered.size})"
-        } else {
-            "검색 결과 (${filtered.size}) · 원본 ${rawResults.size}개에서 필터"
-        }
+        val label = StringBuilder("검색 결과 (${filtered.size})")
+        if (autoFiltered.size != rawResults.size) label.append(" · 원본 ${rawResults.size}개에서 필터")
+        if (blocklistHidden > 0) label.append(" · 차단 기억 ${blocklistHidden}개 숨김")
+        if (lastSearchUsedApi) label.append(" · YouTube API 임베드 허용")
+        tvResultsCount.text = label.toString()
         if (rawResults.isNotEmpty() && filtered.isEmpty()) {
-            showSearchStatus("반주 자동 필터로 모든 결과가 걸러졌습니다. 필터를 끄거나 'YouTube에서 열기'를 눌러 보세요.", showWebButton = true)
+            showSearchStatus("반주 자동 필터·차단 기억으로 모든 결과가 걸러졌습니다. 필터를 끄거나 설정에서 차단 목록을 초기화해 보세요.", showWebButton = true)
         } else if (rawResults.isNotEmpty()) {
             hideSearchStatus()
         }
@@ -1853,6 +1943,12 @@ class MainActivity : AppCompatActivity() {
             setPlaybackMode(ExternalPlayback.PlaybackMode.BROWSER)
         }
         dlgMicTest?.setOnClickListener { toggleMicTest() }
+        dlgApiKeyInput = dialog.findViewById(R.id.etYouTubeApiKey)
+        dlgApiKeyStatus = dialog.findViewById(R.id.tvApiKeyStatus)
+        dlgBlocklistStatus = dialog.findViewById(R.id.tvBlocklistStatus)
+        dialog.findViewById<TextView>(R.id.btnSaveApiKey).setOnClickListener { saveApiKeyFromDialog() }
+        dialog.findViewById<TextView>(R.id.btnDeleteApiKey).setOnClickListener { deleteApiKeyFromDialog() }
+        dialog.findViewById<TextView>(R.id.btnResetBlocklist).setOnClickListener { resetEmbedBlocklist() }
         dialog.findViewById<TextView>(R.id.btnCloseSettings).setOnClickListener { dialog.dismiss() }
         dialog.setOnDismissListener {
             if (settingsDialog === dialog) settingsDialog = null
@@ -1861,6 +1957,9 @@ class MainActivity : AppCompatActivity() {
             dlgOutputs = null
             dlgInputInfo = null
             dlgMicTest = null
+            dlgApiKeyInput = null
+            dlgApiKeyStatus = null
+            dlgBlocklistStatus = null
         }
         settingsDialog = dialog
         dialog.show()
@@ -1903,6 +2002,49 @@ class MainActivity : AppCompatActivity() {
             chip.setBackgroundResource(if (selected) R.drawable.bg_pill_green else R.drawable.bg_pill_gray)
             chip.setTextColor(col(if (selected) R.color.green else R.color.text_secondary))
         }
+        // YouTube Data API v3 키 상태: 실제 키 값은 화면에 절대 표시하지 않고 설정 여부만 보여 준다.
+        dlgApiKeyStatus?.text = YouTubeDataApi.keyStatusText(store.youtubeApiKey)
+        dlgApiKeyInput?.hint = getString(
+            if (YouTubeDataApi.isConfigured(store.youtubeApiKey)) R.string.api_key_hint_set else R.string.api_key_hint_none
+        )
+        val blocklist = store.embedBlocklist
+        dlgBlocklistStatus?.text =
+            "기억된 차단 영상 ${blocklist.videoIds.size}개 · 반복 차단 채널 ${blocklist.repeatedChannelCount()}개"
+    }
+
+    /** 설정 다이얼로그의 `키 저장`: 입력한 YouTube Data API v3 키를 기기 SharedPreferences에만 저장한다. */
+    private fun saveApiKeyFromDialog() {
+        val input = dlgApiKeyInput?.text?.toString()?.trim().orEmpty()
+        if (input.isEmpty()) {
+            toast("YouTube API 키를 입력하세요")
+            return
+        }
+        store.youtubeApiKey = input
+        dlgApiKeyInput?.setText("")
+        toast("YouTube API 키를 기기에 저장했습니다. 이제 임베드 허용 영상만 검색합니다.")
+        refreshSettingsDialog()
+    }
+
+    /** 설정 다이얼로그의 `키 삭제`: 저장된 YouTube Data API v3 키를 지운다. */
+    private fun deleteApiKeyFromDialog() {
+        if (!YouTubeDataApi.isConfigured(store.youtubeApiKey)) {
+            toast("저장된 YouTube API 키가 없습니다")
+            return
+        }
+        store.youtubeApiKey = ""
+        dlgApiKeyInput?.setText("")
+        toast("YouTube API 키를 삭제했습니다")
+        refreshSettingsDialog()
+    }
+
+    /** 설정 다이얼로그의 `차단 목록 초기화`: 기억된 임베드 차단 영상·채널을 모두 지운다. */
+    private fun resetEmbedBlocklist() {
+        val before = store.embedBlocklist
+        val count = before.videoIds.size
+        store.embedBlocklist = EmbedBlocklist.EMPTY
+        toast("임베드 차단 기억을 초기화했습니다 (영상 ${count}개)")
+        refreshSettingsDialog()
+        applyFilterToCurrentResults()
     }
 
     /** 사이드바 `재생 방식 · 외부 열기`: 기본 재생 방식 선택 다이얼로그(Google WebView 로그인 제한 안내 포함). */

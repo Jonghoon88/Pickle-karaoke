@@ -95,6 +95,9 @@ object YouTubeSearchParser {
         val channel = textOf(vr.optJSONObject("ownerText"))
             .ifBlank { textOf(vr.optJSONObject("longBylineText")) }
             .ifBlank { textOf(vr.optJSONObject("shortBylineText")) }
+        val channelId = channelIdOf(vr.optJSONObject("ownerText"))
+            .ifBlank { channelIdOf(vr.optJSONObject("longBylineText")) }
+            .ifBlank { channelIdOf(vr.optJSONObject("shortBylineText")) }
 
         // 길이 표시가 없으면 라이브·예고편 등이라 노래방 영상으로 쓰지 않는다.
         val lengthLabel = textOf(vr.optJSONObject("lengthText"))
@@ -108,7 +111,15 @@ object YouTubeSearchParser {
             durationSec = duration,
             thumbnailUrl = String.format(Locale.US, THUMBNAIL_URL_TEMPLATE, id),
             tag = SearchQuery.detectTag(title, channel),
+            channelId = channelId,
         )
+    }
+
+    /** byline runs[0].navigationEndpoint.browseEndpoint.browseId에서 채널 ID를 꺼낸다. */
+    private fun channelIdOf(obj: JSONObject?): String {
+        val run = obj?.optJSONArray("runs")?.optJSONObject(0) ?: return ""
+        val endpoint = run.optJSONObject("navigationEndpoint") ?: return ""
+        return endpoint.optJSONObject("browseEndpoint")?.optString("browseId")?.trim().orEmpty()
     }
 
     /**

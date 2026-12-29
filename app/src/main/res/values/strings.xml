@@ -13,7 +13,7 @@
     <string name="btn_settings_mic">설정 · 마이크</string>
     <string name="btn_playback_mode">●  재생 방식 · 외부 열기</string>
     <string name="btn_youtube_login">●  YouTube 로그인</string>
-    <string name="btn_update">업데이트 확인 (v1.0.5)</string>
+    <string name="btn_update">업데이트 확인 (v1.0.6)</string>
     <string name="btn_fullscreen">전체화면 모드</string>
     <string name="btn_collapse">‹ 접기</string>
     <string name="btn_expand">› 펼치기</string>
@@ -46,6 +46,20 @@
     <string name="playback_mode_current_song">지금 재생 중인 곡 바로 외부에서 열기</string>
     <string name="quick_youtube_app">YouTube 앱</string>
     <string name="quick_browser">브라우저</string>
+    <string name="quick_web_play">유튜브 웹 재생</string>
+    <string name="error_open_web_play">유튜브 웹 재생</string>
+
+    <string name="api_key_title">YouTube Data API v3 키</string>
+    <string name="api_key_note">Google Cloud Console에서 발급한 YouTube Data API v3 키를 붙여 넣으면 검색 단계부터 videoEmbeddable=true로 임베드 허용 영상만 받아옵니다(하루 무료 검색 한도 있음). 키는 이 기기(SharedPreferences)에만 저장되며 화면·로그·토스트에 표시되지 않습니다.</string>
+    <string name="api_key_save">키 저장</string>
+    <string name="api_key_delete">키 삭제</string>
+    <string name="api_key_hint_none">YouTube Data API v3 키를 붙여 넣으세요</string>
+    <string name="api_key_hint_set">저장됨 — 새 키를 붙여 넣으면 교체됩니다</string>
+    <string name="api_key_status_none">상태: 설정 안 됨 · 기본 검색 + 차단 기억 사용</string>
+    <string name="api_key_status_set">상태: 설정됨 · YouTube API 임베드 허용 필터 사용 중</string>
+    <string name="embed_blocklist_title">임베드 차단 기억</string>
+    <string name="embed_blocklist_reset">차단 목록 초기화</string>
+    <string name="embed_blocklist_note">임베드 오류(101/150/153)가 난 영상과 반복 실패한 채널을 기기에 기억해 다음 검색에서 숨기고, 재생 중 막히면 다음 반주로 자동 전환합니다(최대 5회).</string>
 
     <string name="mic_test">마이크 테스트</string>
     <string name="bluetooth_settings_open">블루투스 설정 열기</string>
