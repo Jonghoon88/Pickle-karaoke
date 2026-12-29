@@ -7,12 +7,14 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +29,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
@@ -213,6 +216,18 @@ class MainActivity : AppCompatActivity() {
     private var dlgApiKeyInput: EditText? = null
     private var dlgApiKeyStatus: TextView? = null
     private var dlgBlocklistStatus: TextView? = null
+    private var dlgApiKeyToggle: TextView? = null
+    private var dlgApiKeyTypeface: Typeface? = null
+    private var dlgApiKeyVisible: Boolean = false
+    private var dlgKeyTransferToggle: TextView? = null
+    private var dlgKeyTransferPanel: View? = null
+    private var dlgKeyTransferQr: ImageView? = null
+    private var dlgKeyTransferUrl: TextView? = null
+    private var dlgKeyTransferStatus: TextView? = null
+
+    // 폰으로 키 보내기: 일회성 로컬 HTTP 서버 상태
+    private var keyTransferServer: KeyTransferServer? = null
+    private var keyTransferDeadline: Long = 0L
 
     private var webSearchDialog: Dialog? = null
     private var webSearchView: WebView? = null
@@ -276,6 +291,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         flushCookies()
+        try { stopKeyTransfer() } catch (_: Exception) {}
         try { micEngine.stop() } catch (_: Exception) {}
         try { webSearchView?.destroy() } catch (_: Exception) {}
         try { playbackModeDialog?.dismiss() } catch (_: Exception) {}
@@ -1920,6 +1936,115 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------------------------------------------------------- 폰으로 키 보내기 / 키 보기 토글
+    /** 설정 다이얼로그의 `보기`/`숨기기`를 눌렀을 때: 평문↔비밀번호로 바꾸고 커서 위치를 유지한다. */
+    private fun toggleApiKeyVisibility() {
+        val input = dlgApiKeyInput ?: return
+        dlgApiKeyVisible = !dlgApiKeyVisible
+        val text = input.text?.toString().orEmpty()
+        val len = text.length
+        var start = input.selectionStart
+        var end = input.selectionEnd
+        if (start < 0 || start > len) start = len
+        if (end < 0 || end > len) end = len
+        input.inputType = if (dlgApiKeyVisible) {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        } else {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        dlgApiKeyTypeface?.let { input.typeface = it }
+        input.setText(text)
+        input.setSelection(start, end)
+        dlgApiKeyToggle?.text = getString(if (dlgApiKeyVisible) R.string.api_key_hide else R.string.api_key_show)
+    }
+
+    /** 키 전송 남은 시간 표시(1초마다)와 3분 타임아웃 종료를 처리한다. */
+    private val keyTransferTick = object : Runnable {
+        override fun run() {
+            if (keyTransferServer == null) return
+            val remainingMs = (keyTransferDeadline - System.currentTimeMillis()).coerceAtLeast(0L)
+            if (remainingMs <= 0L) {
+                stopKeyTransfer(getString(R.string.api_key_transfer_timeout))
+                return
+            }
+            val totalSec = ((remainingMs + 999L) / 1000L).toInt()
+            dlgKeyTransferStatus?.text = getString(R.string.api_key_transfer_remaining, totalSec / 60, totalSec % 60)
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    /** `폰으로 키 보내기` 버튼: 일회성 로컬 HTTP 서버를 시작하거나, 이미 켜져 있으면 중지한다. */
+    private fun toggleKeyTransfer() {
+        if (keyTransferServer != null) {
+            stopKeyTransfer(getString(R.string.api_key_transfer_stopped))
+            return
+        }
+        val token = KeyTransferServer.generateToken()
+        val server = KeyTransferServer(
+            token = token,
+            timeoutMs = KEY_TRANSFER_TIMEOUT_MS,
+            onKeyReceived = { key -> mainHandler.post { onApiKeyReceivedFromPhone(key) } },
+            onTimeout = {
+                mainHandler.post {
+                    if (keyTransferServer != null) stopKeyTransfer(getString(R.string.api_key_transfer_timeout))
+                }
+            },
+        )
+        try {
+            server.start()
+        } catch (e: Exception) {
+            try { server.stop() } catch (_: Exception) {}
+            toast(getString(R.string.api_key_transfer_start_failed))
+            return
+        }
+        keyTransferServer = server
+        keyTransferDeadline = System.currentTimeMillis() + KEY_TRANSFER_TIMEOUT_MS
+        dlgKeyTransferToggle?.text = getString(R.string.api_key_transfer_stop)
+        dlgKeyTransferPanel?.visibility = View.VISIBLE
+        val ip = KeyTransferServer.findBestLocalIpv4()
+        if (ip.isNullOrEmpty()) {
+            dlgKeyTransferQr?.setImageDrawable(null)
+            dlgKeyTransferQr?.visibility = View.GONE
+            dlgKeyTransferUrl?.text = getString(R.string.api_key_transfer_no_ip)
+        } else {
+            val url = KeyTransferProtocol.buildUrl(ip, server.port, token)
+            dlgKeyTransferQr?.visibility = View.VISIBLE
+            dlgKeyTransferQr?.setImageBitmap(QrCodeBitmap.render(url))
+            dlgKeyTransferUrl?.text = url
+        }
+        mainHandler.removeCallbacks(keyTransferTick)
+        mainHandler.post(keyTransferTick)
+    }
+
+    /** 키 전송 서버를 즉시 닫고 안내 패널을 숨긴다. [message]가 있으면 토스트로 알린다. */
+    private fun stopKeyTransfer(message: String? = null) {
+        mainHandler.removeCallbacks(keyTransferTick)
+        val server = keyTransferServer
+        keyTransferServer = null
+        try { server?.stop() } catch (_: Exception) {}
+        dlgKeyTransferPanel?.visibility = View.GONE
+        dlgKeyTransferQr?.setImageDrawable(null)
+        dlgKeyTransferUrl?.text = ""
+        dlgKeyTransferStatus?.text = ""
+        dlgKeyTransferToggle?.text = getString(R.string.api_key_transfer)
+        if (!message.isNullOrEmpty() && settingsDialog != null) toast(message)
+    }
+
+    /** 휴대폰에서 받은 키를 검증해 즉시 저장한다. 키 값은 로그·토스트·화면에 출력하지 않는다. */
+    private fun onApiKeyReceivedFromPhone(key: String) {
+        val sanitized = YouTubeDataApi.sanitizeKey(key)
+        if (!YouTubeDataApi.isValidKeyFormat(sanitized)) return
+        store.youtubeApiKey = sanitized
+        stopKeyTransfer()
+        dlgApiKeyInput?.setText("")
+        dlgApiKeyVisible = false
+        dlgApiKeyToggle?.text = getString(R.string.api_key_show)
+        dlgApiKeyInput?.inputType =
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        refreshSettingsDialog()
+        toast(getString(R.string.api_key_transfer_received))
+    }
+
     private fun showSettingsDialog() {
         try { settingsDialog?.dismiss() } catch (_: Exception) {}
         val dialog = Dialog(this, R.style.Theme_PickleKaraoke_Dialog)
@@ -1944,14 +2069,32 @@ class MainActivity : AppCompatActivity() {
         }
         dlgMicTest?.setOnClickListener { toggleMicTest() }
         dlgApiKeyInput = dialog.findViewById(R.id.etYouTubeApiKey)
+        dlgApiKeyTypeface = dlgApiKeyInput?.typeface
+        dlgApiKeyVisible = false
+        dlgApiKeyToggle = dialog.findViewById(R.id.btnToggleApiKeyVisibility)
+        dlgApiKeyToggle?.text = getString(R.string.api_key_show)
         dlgApiKeyStatus = dialog.findViewById(R.id.tvApiKeyStatus)
         dlgBlocklistStatus = dialog.findViewById(R.id.tvBlocklistStatus)
+        dlgKeyTransferToggle = dialog.findViewById(R.id.btnKeyTransfer)
+        dlgKeyTransferToggle?.text = getString(R.string.api_key_transfer)
+        dlgKeyTransferPanel = dialog.findViewById(R.id.panelKeyTransfer)
+        dlgKeyTransferPanel?.visibility = View.GONE
+        dlgKeyTransferQr = dialog.findViewById(R.id.ivKeyTransferQr)
+        dlgKeyTransferUrl = dialog.findViewById(R.id.tvKeyTransferUrl)
+        dlgKeyTransferStatus = dialog.findViewById(R.id.tvKeyTransferStatus)
+        dialog.findViewById<TextView>(R.id.btnToggleApiKeyVisibility).setOnClickListener { toggleApiKeyVisibility() }
+        dialog.findViewById<TextView>(R.id.btnKeyTransfer).setOnClickListener { toggleKeyTransfer() }
+        dialog.findViewById<TextView>(R.id.btnCancelKeyTransfer).setOnClickListener {
+            stopKeyTransfer(getString(R.string.api_key_transfer_stopped))
+        }
         dialog.findViewById<TextView>(R.id.btnSaveApiKey).setOnClickListener { saveApiKeyFromDialog() }
         dialog.findViewById<TextView>(R.id.btnDeleteApiKey).setOnClickListener { deleteApiKeyFromDialog() }
         dialog.findViewById<TextView>(R.id.btnResetBlocklist).setOnClickListener { resetEmbedBlocklist() }
         dialog.findViewById<TextView>(R.id.btnCloseSettings).setOnClickListener { dialog.dismiss() }
         dialog.setOnDismissListener {
             if (settingsDialog === dialog) settingsDialog = null
+            // 다이얼로그가 닫히면 폰으로 키 보내기 서버를 즉시 종료한다.
+            try { stopKeyTransfer() } catch (_: Exception) {}
             dlgMicState = null
             dlgEngineInfo = null
             dlgOutputs = null
@@ -1960,6 +2103,14 @@ class MainActivity : AppCompatActivity() {
             dlgApiKeyInput = null
             dlgApiKeyStatus = null
             dlgBlocklistStatus = null
+            dlgApiKeyToggle = null
+            dlgApiKeyTypeface = null
+            dlgApiKeyVisible = false
+            dlgKeyTransferToggle = null
+            dlgKeyTransferPanel = null
+            dlgKeyTransferQr = null
+            dlgKeyTransferUrl = null
+            dlgKeyTransferStatus = null
         }
         settingsDialog = dialog
         dialog.show()
@@ -1989,7 +2140,7 @@ class MainActivity : AppCompatActivity() {
         dlgInputInfo?.text = if (bt) "입력 장치: Bluetooth SCO 마이크 연결됨 — 마이크를 켜면 Bluetooth 마이크로 입력합니다"
         else "입력 장치: Bluetooth 마이크 미연결 — 마이크를 켜면 내장 마이크로 입력합니다"
         dlgEngineInfo?.text =
-            "마이크 엔진 모드: Bluetooth SCO (VOICE_COMMUNICATION) · 44.1kHz 모노 · 110ms 에코 딜레이 · AudioTrack 저지연 모드 선호\n" +
+            "마이크 엔진 모드: Bluetooth SCO (VOICE_COMMUNICATION) · 44.1kHz 모노 · 200ms 에코 딜레이 · AudioTrack 저지연 모드 선호\n" +
                 "일반 Bluetooth SCO는 약 0.1~0.3초 지연이 있고, 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커가 없는 블루투스 마이크의 소리는 태블릿 스피커로 출력됩니다. 마이크와 스피커가 가까우면 하울링이 생길 수 있으니 볼륨을 낮추세요."
         val mode = store.playbackMode
         listOf(
@@ -2325,6 +2476,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        /** 폰으로 키 보내기 일회성 서버 유지 시간(3분). */
+        const val KEY_TRANSFER_TIMEOUT_MS = 180_000L
+
         /** m.youtube.com 웹 플레이어 상태: 현재시간(초),길이(초),일시정지(1/0),종료(1/0) */
         const val JS_WEB_STATE =
             "(function(){var v=document.querySelector('video'); if(!v) return ''; " +

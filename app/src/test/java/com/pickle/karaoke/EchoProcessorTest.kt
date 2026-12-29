@@ -146,9 +146,10 @@ class EchoProcessorTest {
     }
 
     @Test
-    fun defaultProcessorIs110MsAt44100() {
+    fun defaultProcessorIs200MsAt44100() {
         val p = EchoProcessor()
-        assertEquals(44100 * 110 / 1000, p.delaySamples)
+        assertEquals(44100 * 200 / 1000, p.delaySamples)
+        assertEquals(8820, p.delaySamples)
         assertNotEquals(0, p.delaySamples)
     }
 
@@ -167,10 +168,82 @@ class EchoProcessorTest {
 
     @Test
     fun micSliderMappingsAreBounded() {
+        // 마이크 볼륨: 제곱 커브 0..0.9 (0% = 무음, 50% ≈ 0.225, 100% = 0.9)
         assertEquals(0f, MicEchoEngine.micVolumeToGain(0), 1e-6f)
-        assertEquals(2f, MicEchoEngine.micVolumeToGain(100), 1e-6f)
+        assertEquals(0.9f, MicEchoEngine.micVolumeToGain(100), 1e-6f)
+        assertTrue(MicEchoEngine.micVolumeToGain(100) in 0.85f..1.0f)
+        assertEquals(0.225f, MicEchoEngine.micVolumeToGain(50), 1e-4f)
+        assertEquals(0.34596f, MicEchoEngine.micVolumeToGain(62), 1e-4f)
+        // 제곱 커브: 낮은 구간은 완만해서 미세 조절이 쉽다
+        assertTrue(MicEchoEngine.micVolumeToGain(25) < MicEchoEngine.micVolumeToGain(50) / 2f)
+        assertEquals(0f, MicEchoEngine.micVolumeToGain(-10), 0f)
+        assertEquals(0.9f, MicEchoEngine.micVolumeToGain(250), 1e-6f)
+        // 에코 강도: 0% 완전 dry, 100% 0.85
         assertEquals(0f, MicEchoEngine.echoStrengthToWet(0), 1e-6f)
-        assertEquals(0.75f, MicEchoEngine.echoStrengthToWet(100), 1e-6f)
-        assertEquals(1.24f, MicEchoEngine.micVolumeToGain(62), 1e-3f)
+        assertEquals(0.85f, MicEchoEngine.echoStrengthToWet(100), 1e-6f)
+        assertEquals(0.425f, MicEchoEngine.echoStrengthToWet(50), 1e-4f)
+        // feedback = wet * 0.70, 상한 0.65
+        assertEquals(0f, MicEchoEngine.echoStrengthToFeedback(0), 0f)
+        assertEquals(0.595f, MicEchoEngine.echoStrengthToFeedback(100), 1e-4f)
+        assertEquals(0.65f, MicEchoEngine.feedbackForWet(1.0f), 1e-6f)
+        assertTrue(MicEchoEngine.echoStrengthToFeedback(100) <= MicEchoEngine.MAX_ECHO_FEEDBACK)
+    }
+
+    @Test
+    fun zeroMicVolumeIsCompleteSilence() {
+        val p = EchoProcessor(sampleRate = 1000, delayMs = 4).apply {
+            gain = MicEchoEngine.micVolumeToGain(0)
+            echoWet = MicEchoEngine.echoStrengthToWet(100)
+            feedback = MicEchoEngine.echoStrengthToFeedback(100)
+        }
+        val out = FloatArray(32) { i -> p.processSample(if (i % 2 == 0) 0.8f else -0.8f) }
+        assertTrue("0%면 에코 강도와 관계없이 무음이어야 합니다", out.all { it == 0f })
+    }
+
+    @Test
+    fun lowMicVolumeStaysWellBelowUnityGain() {
+        // 예전 0..2배 선형 매핑에서는 50%가 1.0배(원음)였다. 이제는 50%도 0.225배로 작다.
+        assertTrue(MicEchoEngine.micVolumeToGain(50) < 0.3f)
+        assertTrue(MicEchoEngine.micVolumeToGain(80) < 0.6f)
+        // 단조 증가
+        var prev = -1f
+        for (pct in 0..100) {
+            val g = MicEchoEngine.micVolumeToGain(pct)
+            assertTrue(g >= prev)
+            assertTrue(g in 0f..MicEchoEngine.MAX_MIC_GAIN)
+            prev = g
+        }
+    }
+
+    @Test
+    fun echoStrength100GivesAudibleRepeatsWithinFeedbackCap() {
+        val p = EchoProcessor(sampleRate = 1000, delayMs = 4).apply {
+            gain = 0.9f
+            echoWet = MicEchoEngine.echoStrengthToWet(100)
+            feedback = MicEchoEngine.echoStrengthToFeedback(100)
+        }
+        val wet = MicEchoEngine.echoStrengthToWet(100)
+        val fb = MicEchoEngine.echoStrengthToFeedback(100)
+        val out = FloatArray(13) { i -> p.processSample(if (i == 0) 0.5f else 0f) }
+        val dry = 0.5f * 0.9f
+        assertEquals(dry, out[0], 1e-6f)
+        assertEquals(dry * wet, out[4], 1e-6f)
+        assertEquals(dry * fb * wet, out[8], 1e-5f)
+        assertEquals(dry * fb * fb * wet, out[12], 1e-5f)
+        // 2번째 반복도 뚜렷하게 들린다(첫 반사음의 59.5% 수준)
+        assertTrue(out[8] > 0.03f)
+        assertTrue(out[8] < out[4])
+    }
+
+    @Test
+    fun echoStrengthZeroHasNoEchoTail() {
+        val p = EchoProcessor(sampleRate = 1000, delayMs = 4).apply {
+            gain = 0.9f
+            echoWet = MicEchoEngine.echoStrengthToWet(0)
+            feedback = MicEchoEngine.echoStrengthToFeedback(0)
+        }
+        val out = FloatArray(16) { i -> p.processSample(if (i == 0) 0.5f else 0f) }
+        assertEquals(0.45f, out[0], 1e-6f)
+        for (i in 1 until 16) assertEquals(0f, out[i], 1e-6f)
     }
 }

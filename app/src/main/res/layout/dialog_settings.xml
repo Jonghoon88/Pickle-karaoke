@@ -126,22 +126,48 @@
             android:textSize="11sp"
             android:textStyle="bold" />
 
-        <EditText
-            android:id="@+id/etYouTubeApiKey"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:background="@drawable/bg_input"
-            android:hint="@string/api_key_hint_none"
-            android:importantForAutofill="no"
-            android:inputType="textPassword|textNoSuggestions"
-            android:maxLines="1"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:singleLine="true"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_secondary"
-            android:textSize="12sp" />
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etYouTubeApiKey"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input"
+                android:hint="@string/api_key_hint_none"
+                android:importantForAutofill="no"
+                android:inputType="textPassword|textNoSuggestions"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnToggleApiKeyVisibility"
+                android:layout_width="wrap_content"
+                android:layout_height="42dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:minWidth="68dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:singleLine="true"
+                android:text="@string/api_key_show"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -176,6 +202,97 @@
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:text="@string/api_key_delete"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btnKeyTransfer"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_btn_blue"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="@string/api_key_transfer"
+            android:textColor="@color/blue"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/panelKeyTransfer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card_inner"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/api_key_transfer_title"
+                android:textColor="@color/text_primary"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvKeyTransferGuide"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/api_key_transfer_guide"
+                android:textColor="@color/text_secondary"
+                android:textSize="10.5sp" />
+
+            <ImageView
+                android:id="@+id/ivKeyTransferQr"
+                android:layout_width="280dp"
+                android:layout_height="280dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="10dp"
+                android:background="@color/white"
+                android:contentDescription="@string/api_key_transfer_qr_desc"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/tvKeyTransferUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/blue"
+                android:textIsSelectable="true"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvKeyTransferStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnCancelKeyTransfer"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="@string/api_key_transfer_stop"
                 android:textColor="@color/btn_secondary_text"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -250,7 +367,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:lineSpacingExtra="2dp"
-            android:text="마이크 엔진 모드: Bluetooth SCO (VOICE_COMMUNICATION) · 44.1kHz 모노 · 110ms 에코 딜레이\n일반 Bluetooth SCO는 약 0.1~0.3초 지연이 있고, 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커가 없는 블루투스 마이크의 소리는 태블릿 스피커로 출력됩니다. 마이크와 스피커가 가까우면 하울링이 생길 수 있으니 볼륨을 낮추세요."
+            android:text="마이크 엔진 모드: Bluetooth SCO (VOICE_COMMUNICATION) · 44.1kHz 모노 · 200ms 에코 딜레이\n일반 Bluetooth SCO는 약 0.1~0.3초 지연이 있고, 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커가 없는 블루투스 마이크의 소리는 태블릿 스피커로 출력됩니다. 마이크와 스피커가 가까우면 하울링이 생길 수 있으니 볼륨을 낮추세요."
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
 

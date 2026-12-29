@@ -16,10 +16,11 @@ import kotlin.math.roundToInt
  * ```
  * 모든 출력과 버퍼 기록은 `clip()`으로 -1..1 범위로 제한해 폭주(하울링성 증폭)와 클리핑을 막는다.
  * [feedback]을 0.85 이하로 묶어 순환 이득이 1을 넘지 않게 한다.
+ * 기본 딜레이는 노래방 에코 체감 구간인 200ms다.
  */
 class EchoProcessor(
     val sampleRate: Int = 44100,
-    delayMs: Int = 110,
+    delayMs: Int = 200,
 ) {
     private var delayBuffer: FloatArray = FloatArray(delaySamplesFor(sampleRate, delayMs))
     private var writePos: Int = 0
@@ -28,10 +29,10 @@ class EchoProcessor(
     var gain: Float = 1.0f
 
     /** 에코(지연 소리) 섞임 비율(0..1). 0이면 에코 없음. */
-    var echoWet: Float = 0.45f
+    var echoWet: Float = 0.4f
 
     /** 순환 되먹임(0..0.85). 클수록 에코가 여러 번 반복된다. */
-    var feedback: Float = 0.35f
+    var feedback: Float = 0.28f
 
     var delayMs: Int = delayMs.coerceAtLeast(1)
         set(value) {

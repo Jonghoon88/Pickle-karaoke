@@ -13,7 +13,7 @@
     <string name="btn_settings_mic">설정 · 마이크</string>
     <string name="btn_playback_mode">●  재생 방식 · 외부 열기</string>
     <string name="btn_youtube_login">●  YouTube 로그인</string>
-    <string name="btn_update">업데이트 확인 (v1.0.6)</string>
+    <string name="btn_update">업데이트 확인 (v1.0.7)</string>
     <string name="btn_fullscreen">전체화면 모드</string>
     <string name="btn_collapse">‹ 접기</string>
     <string name="btn_expand">› 펼치기</string>
@@ -50,9 +50,22 @@
     <string name="error_open_web_play">유튜브 웹 재생</string>
 
     <string name="api_key_title">YouTube Data API v3 키</string>
-    <string name="api_key_note">Google Cloud Console에서 발급한 YouTube Data API v3 키를 붙여 넣으면 검색 단계부터 videoEmbeddable=true로 임베드 허용 영상만 받아옵니다(하루 무료 검색 한도 있음). 키는 이 기기(SharedPreferences)에만 저장되며 화면·로그·토스트에 표시되지 않습니다.</string>
+    <string name="api_key_note">Google Cloud Console에서 발급한 YouTube Data API v3 키를 붙여 넣거나 같은 Wi-Fi의 휴대폰에서 보내면 검색 단계부터 videoEmbeddable=true로 임베드 허용 영상만 받아옵니다(하루 무료 검색 한도 있음). 키는 이 기기(SharedPreferences)에만 저장되며 화면·로그·토스트에 표시되지 않습니다.</string>
     <string name="api_key_save">키 저장</string>
     <string name="api_key_delete">키 삭제</string>
+    <string name="api_key_show">보기</string>
+    <string name="api_key_hide">숨기기</string>
+    <string name="api_key_transfer">폰으로 키 보내기</string>
+    <string name="api_key_transfer_stop">폰으로 키 보내기 중지</string>
+    <string name="api_key_transfer_title">휴대폰으로 키 보내기</string>
+    <string name="api_key_transfer_guide">같은 Wi-Fi 또는 휴대폰 핫스팟에 연결된 휴대폰으로 아래 QR을 찍거나 주소를 여세요. 휴대폰 페이지에 키를 붙여넣고 전송하면 이 태블릿에 바로 저장됩니다.</string>
+    <string name="api_key_transfer_qr_desc">휴대폰으로 키를 보내는 주소 QR 코드</string>
+    <string name="api_key_transfer_no_ip">네트워크 주소를 찾지 못했습니다. 태블릿을 휴대폰 핫스팟이나 같은 Wi-Fi에 연결한 뒤 다시 눌러 주세요.</string>
+    <string name="api_key_transfer_remaining">남은 시간 %1$d:%2$02d · 휴대폰에서 주소를 열어 키를 붙여넣고 전송하세요</string>
+    <string name="api_key_transfer_received">휴대폰에서 API 키를 받아 저장했습니다!</string>
+    <string name="api_key_transfer_stopped">휴대폰 키 전송을 중지했습니다</string>
+    <string name="api_key_transfer_timeout">3분이 지나 휴대폰 키 전송을 자동으로 종료했습니다</string>
+    <string name="api_key_transfer_start_failed">키 전송 서버를 시작하지 못했습니다. 다시 시도해 주세요</string>
     <string name="api_key_hint_none">YouTube Data API v3 키를 붙여 넣으세요</string>
     <string name="api_key_hint_set">저장됨 — 새 키를 붙여 넣으면 교체됩니다</string>
     <string name="api_key_status_none">상태: 설정 안 됨 · 기본 검색 + 차단 기억 사용</string>

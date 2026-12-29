@@ -248,7 +248,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="10dp"
             android:singleLine="true"
-            android:text="●  업데이트 확인 (v1.0.6)"
+            android:text="●  업데이트 확인 (v1.0.7)"
             android:textColor="@color/green"
             android:textSize="11.5sp"
             android:textStyle="bold" />

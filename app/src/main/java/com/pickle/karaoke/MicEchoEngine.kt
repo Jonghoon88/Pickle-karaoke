@@ -37,13 +37,16 @@ class MicEchoEngine(
     var isRunning: Boolean = false
         private set
 
-    /** 마이크 입력 이득(0..2 배). 슬라이더 0~100%를 그대로 [EchoProcessor.percentToUnit]·2 등으로 매핑해 넣는다. */
+    /**
+     * 마이크 입력 이득(0..[MAX_MIC_GAIN] 배). 슬라이더 0~100%를 제곱 커브([micVolumeToGain])로 매핑해 넣는다.
+     * 0%면 정확히 0f(무음)다.
+     */
     @Volatile
-    var micGain: Float = 1.0f
+    var micGain: Float = 0.35f
 
-    /** 에코 섞임(0..1). */
+    /** 에코 섞임(0..1). 슬라이더 0~100%를 [echoStrengthToWet]로 매핑해 넣는다. */
     @Volatile
-    var echoWet: Float = 0.45f
+    var echoWet: Float = 0.41f
 
     @Volatile
     var sampleRate: Int = 44100
@@ -309,7 +312,7 @@ class MicEchoEngine(
     }
 
     private fun captureLoop(recorder: AudioRecord, player: AudioTrack, rate: Int) {
-        val processor = EchoProcessor(rate, delayMs = 110)
+        val processor = EchoProcessor(rate, delayMs = ECHO_DELAY_MS)
         val buffer = ShortArray(1024)
         try {
             while (isRunning) {
@@ -318,9 +321,10 @@ class MicEchoEngine(
                     if (n < 0) break
                     continue
                 }
-                processor.gain = micGain.coerceIn(0f, 2f)
-                processor.echoWet = echoWet.coerceIn(0f, 1f)
-                processor.feedback = (echoWet.coerceIn(0f, 1f) * 0.5f).coerceIn(0f, 0.85f)
+                val wet = echoWet.coerceIn(0f, 1f)
+                processor.gain = micGain.coerceIn(0f, MAX_MIC_GAIN)
+                processor.echoWet = wet
+                processor.feedback = feedbackForWet(wet)
                 processor.processShorts(buffer, 0, n)
                 player.write(buffer, 0, n)
             }
@@ -330,11 +334,38 @@ class MicEchoEngine(
     }
 
     companion object {
-        /** 슬라이더 0..100% → 마이크 이득 0..2배 (100% = 2배 증폭) */
-        fun micVolumeToGain(percent: Int): Float = EchoProcessor.percentToUnit(percent) * 2f
+        /** 에코 지연(ms): 노래방 에코 체감 구간 180~220ms의 200ms. */
+        const val ECHO_DELAY_MS = 200
 
-        /** 슬라이더 0..100% → 에코 섞임 0..0.75 */
-        fun echoStrengthToWet(percent: Int): Float = EchoProcessor.percentToUnit(percent) * 0.75f
+        /** 마이크 볼륨 100%에서의 최대 이득(입력 원음 대비 0.9배 — 과증폭·하울링 방지). */
+        const val MAX_MIC_GAIN = 0.9f
+
+        /** 에코 강도 100%에서의 wet 비율. */
+        const val MAX_ECHO_WET = 0.85f
+
+        /** wet 비율에서 feedback으로 가는 비율과 상한(0.65 — 반복이 또렷하되 폭주 방지). */
+        const val ECHO_FEEDBACK_RATIO = 0.70f
+        const val MAX_ECHO_FEEDBACK = 0.65f
+
+        /**
+         * 슬라이더 0..100% → 마이크 이득(제곱 커브, 0..0.9).
+         * 0% = 0f(무음), 50% ≈ 0.225, 100% = 0.9. 낮은 구간을 촘촘하게 미세 조절할 수 있다.
+         */
+        fun micVolumeToGain(percent: Int): Float {
+            val unit = EchoProcessor.percentToUnit(percent)
+            return unit * unit * MAX_MIC_GAIN
+        }
+
+        /** 슬라이더 0..100% → 에코 wet 0..0.85 (0% = 완전히 dry, 100% = 확실한 노래방 에코). */
+        fun echoStrengthToWet(percent: Int): Float =
+            EchoProcessor.percentToUnit(percent) * MAX_ECHO_WET
+
+        /** wet 비율 → feedback. 0.65 상한으로 폭주를 막는다. */
+        fun feedbackForWet(wet: Float): Float =
+            (wet.coerceIn(0f, 1f) * ECHO_FEEDBACK_RATIO).coerceIn(0f, MAX_ECHO_FEEDBACK)
+
+        /** 슬라이더 0..100% → feedback. */
+        fun echoStrengthToFeedback(percent: Int): Float = feedbackForWet(echoStrengthToWet(percent))
 
         fun describeDeviceType(type: Int): String = when (type) {
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "내장 스피커"

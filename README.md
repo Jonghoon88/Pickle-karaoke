@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.6
+# 피클 노래방 (Pickle Karaoke) v1.0.7
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,13 +6,27 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.6"`, `versionCode = 7`
+- **버전**: `versionName = "1.0.7"`, `versionCode = 8`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.6` → `PickleKaraoke-v1.0.6-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.7` → `PickleKaraoke-v1.0.7-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## v1.0.7 변경 사항
+- **`폰으로 키 보내기` (같은 Wi-Fi/핫스팟에서 휴대폰으로 YouTube Data API v3 키 전송)**: 차량/태블릿에서 39자 API 키를 가려진 입력란에 손으로 치다 오타가 나기 쉬워, 휴대폰에서 붙여넣어 보내는 방법을 추가했습니다.
+  - `설정 · 마이크` → **`폰으로 키 보내기`**를 누르면 앱 안에서 **일회성 로컬 HTTP 서버**(`ServerSocket`, `0.0.0.0` 바인딩, 기본 `8787~8799` 포트, 사용 중이면 임시 포트)가 열리고, **6자리 일회성 토큰** 경로(`http://<태블릿 IP>:<포트>/k/<token>`)와 이를 담은 **큰 QR 코드**(`com.google.zxing:core`, 카메라 권한 불필요)를 보여 줍니다.
+  - 태블릿 IP는 `NetworkInterface`에서 사설 IPv4 후보(`wlan*`/`swlan*`/`ap*`/`eth*`/`rndis*`, `192.168.*`·`10.*`·`172.16~31.*`)를 우선 선택하고, 찾지 못하면 안내 문구를 표시합니다.
+  - 휴대폰에서 QR을 찍거나 주소를 열면 **모바일용 다크 한국어 폼**(키 붙여넣기 입력란, `보기/숨기기` 토글, 붙여넣으면 평문으로 확인, `전송` 버튼)이 뜹니다. 전송된 키는 공백·제어문자를 정리하고 길이/문자를 검증한 뒤 **기기에 즉시 저장**하고, 서버를 바로 종료하며, 다이얼로그 상태를 `상태: 설정됨 · YouTube API 임베드 허용 필터 사용 중`으로 갱신하고 `휴대폰에서 API 키를 받아 저장했습니다!` 토스트를 띄웁니다.
+  - 전송 성공·`중지`·다이얼로그 닫기·**3분 타임아웃** 중 먼저 오는 시점에 서버 소켓을 즉시 닫습니다. 토큰이 틀린 요청은 404로 거절합니다. 키 값은 응답 HTML·로그·토스트·오류 문구 어디에도 다시 쓰지 않습니다.
+- **API 키 입력란 `보기/숨기기` 토글**: 입력란 옆 버튼으로 `textPassword`(기본 숨김) ↔ `textVisiblePassword`(평문)를 전환하며, 전환해도 커서 위치를 유지합니다.
+- **마이크 볼륨 커브·에코 튜닝(실차 테스트 피드백 반영)**:
+  - 마이크 볼륨을 `0..2배` 선형에서 **제곱 커브 `0..0.9배`**로 바꿨습니다(`0% = 0f` 완전 무음, `50% ≈ 0.225`, `100% = 0.9`). 예전에는 조금만 올려도 과증폭·하울링이 생겼지만, 이제 낮은 구간을 촘촘하게 미세 조절할 수 있습니다.
+  - 에코는 **딜레이 `200ms`**(노래방 체감 구간 180~220ms), `wet = 0..0.85`, **`feedback = wet × 0.70` (상한 0.65)**로 바꿔 에코 강도 조절이 귀에 뚜렷하게 느껴집니다(`0%`면 완전히 dry).
+  - `AcousticEchoCanceler`·`NoiseSuppressor`·`AutomaticGainControl`은 추가하지 않고 기존 `VOICE_COMMUNICATION` 입력을 유지했습니다.
+  - 저장된 마이크 볼륨·에코 값은 앱 시작·마이크 시작·슬라이더 조작 시 즉시 반영됩니다.
+- **버전**: `versionName = "1.0.7"`, `versionCode = 8` (`업데이트 확인 (v1.0.7)`). 이전 버전과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## v1.0.6 변경 사항
 - **YouTube Data API v3 공식 임베드 필터 (`videoEmbeddable=true`)**: 왼쪽 사이드바 `설정 · 마이크` 다이얼로그에 **`YouTube Data API v3 키`** 입력란을 추가했습니다. Google Cloud Console에서 발급한 키를 붙여 넣고 **`키 저장`**을 누르면 이 기기 `SharedPreferences`에만 저장되며, 이후 검색은 `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=25&regionCode=KR&relevanceLanguage=ko&q=...&key=...`로 임베드 허용 영상만 받아옵니다. **`키 삭제`**로 저장된 키를 지울 수 있습니다.
@@ -66,7 +80,7 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 ### 왼쪽 사이드바 (펼침 216dp / 접힘 64dp, 접기·펼치기 상태 저장)
 - 브랜드: `피클 노래방` / `1920x1080 · YouTube`
 - 메뉴: `노래방 화면` · `유튜브 검색` · `예약 목록 (N)` · `즐겨찾기 (N)` · `최근 부른 곡`
-- 시스템: `설정 · 마이크` 다이얼로그(YouTube Data API v3 키 저장·삭제 / 임베드 차단 목록 초기화 / 기본 재생 방식) · `BT 마이크 연결됨/미연결` 상태 알약 · **`재생 방식 · 외부 열기` 버튼**(현재 기본 재생 모드 표시, `앱 내 플레이어` / `공식 YouTube 앱` / `기본 브라우저` 선택) · **`업데이트 확인 (v1.0.6)` 단일 알약**(사이드바 하단) · `전체화면 모드`
+- 시스템: `설정 · 마이크` 다이얼로그(YouTube Data API v3 키 저장·삭제·`보기/숨기기`·`폰으로 키 보내기` / 임베드 차단 목록 초기화 / 기본 재생 방식) · `BT 마이크 연결됨/미연결` 상태 알약 · **`재생 방식 · 외부 열기` 버튼**(현재 기본 재생 모드 표시, `앱 내 플레이어` / `공식 YouTube 앱` / `기본 브라우저` 선택) · **`업데이트 확인 (v1.0.7)` 단일 알약**(사이드바 하단) · `전체화면 모드`
 
 ### 중앙 YouTube 노래방 플레이어
 - `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시 (`loadDataWithBaseURL("https://com.pickle.karaoke", …)` + `strict-origin-when-cross-origin` referrer + `origin`으로 오류 153 방지)
@@ -82,7 +96,7 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 ### 실시간 블루투스 마이크 + 에코 DSP (`MicEchoEngine.kt` · `EchoProcessor.kt`)
 - 스피커가 없는 블루투스 마이크 → 태블릿 스피커 출력
 - `AudioRecord`(VOICE_COMMUNICATION) + `AudioManager` Bluetooth SCO(`startBluetoothSco` / Android 12+ `setCommunicationDevice`) + `AudioTrack`(가능하면 `PERFORMANCE_MODE_LOW_LATENCY`)
-- 순수 Kotlin 순환 버퍼 에코 DSP: `gain` + `echoWet` + `feedback`, 출력·버퍼 모두 `clip(-1..1)`로 폭주 방지
+- 순수 Kotlin 순환 버퍼 에코 DSP: `gain`(제곱 커브 0..0.9) + `echoWet`(0..0.85) + `feedback`(wet×0.70, 상한 0.65), 딜레이 200ms, 출력·버퍼 모두 `clip(-1..1)`로 폭주 방지
 - `RECORD_AUDIO`, `BLUETOOTH_CONNECT`(API 31+) 런타임 권한 미허용 시 크래시 없이 안내 후 요청
 
 **솔직한 한계**: 일반 Bluetooth SCO 마이크는 약 **0.1~0.3초 지연**이 있고 일부 기기에서는 음질이 낮아질 수 있습니다. 스피커와 마이크가 가까우면 **하울링**이 생길 수 있으니 마이크 볼륨·에코 강도를 낮추세요.
@@ -114,12 +128,12 @@ JAVA_HOME=/workspace/.tool/jdk gradle :app:testDebugUnitTest :app:assembleDebug 
 
 ## 설치
 
-1. GitHub Releases `v1.0.6`에서 `PickleKaraoke-v1.0.6-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
+1. GitHub Releases `v1.0.7`에서 `PickleKaraoke-v1.0.7-dark.apk` 다운로드 → 태블릿에 설치(출처를 알 수 없는 앱 설치 허용)
 2. 앱 실행 → 마이크를 쓰려면 `마이크` · `주변 기기(블루투스)` 권한 허용, 블루투스 마이크는 시스템 블루투스 설정에서 페어링
 3. 로그인 상태로 광고 없이 보고 싶거나 앱 안에서 로그인이 막히면 사이드바 `재생 방식 · 외부 열기` → **`공식 YouTube 앱`** 또는 **`기본 브라우저`** 선택 (로그인은 그 앱/브라우저의 YouTube 계정으로 유지)
-4. 원하면 사이드바 `설정 · 마이크` → **`YouTube Data API v3 키`**에 발급받은 키를 붙여 넣고 **`키 저장`** (임베드 허용 영상만 검색)
-5. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.6)` → `다운로드 및 설치`
+4. 원하면 사이드바 `설정 · 마이크` → **`YouTube Data API v3 키`**에 발급받은 키를 붙여 넣고 **`키 저장`**, 또는 **`폰으로 키 보내기`** → 휴대폰으로 QR을 찍어 키를 붙여넣고 **`전송`** (임베드 허용 영상만 검색)
+5. 이후 업데이트는 사이드바 하단 `업데이트 확인 (v1.0.7)` → `다운로드 및 설치`
 
 ## 단위 테스트
 
-`:app:testDebugUnitTest` — 예약 큐, 즐겨찾기/최근 곡, 검색어·자동 필터·`통합` 검색, YouTube 응답 파싱, YouTube Data API v3 클라이언트(URL·응답 파싱·키/쿼터/429 오류 분류·키 비노출), 임베드 차단 기억·자동 스킵 정책(`EmbedBlocklist`·`EmbedSkipPolicy`), 에코 DSP, `AppUpdater` 버전 비교·SHA-256·에셋 선택, 임베드 제한 시 웹 재생 수동 전환 정책(`WebPlayback`), YouTube 로그인·쿠키 유지 정책, 공식 YouTube 앱·기본 브라우저 외부 열기 정책(`ExternalPlayback`: 모드 저장·기본값·watchUrl·영상 ID 검증·매니페스트/레이아웃 계약), 레이아웃/매니페스트/에셋 계약을 JUnit으로 검증합니다.
+`:app:testDebugUnitTest` — 예약 큐, 즐겨찾기/최근 곡, 검색어·자동 필터·`통합` 검색, YouTube 응답 파싱, YouTube Data API v3 클라이언트(URL·응답 파싱·키/쿼터/429 오류 분류·키 비노출), 임베드 차단 기억·자동 스킵 정책(`EmbedBlocklist`·`EmbedSkipPolicy`), 폰으로 키 보내기 서버·토큰·폼 HTML·IP 후보 선별(`KeyTransferServer`·`KeyTransferProtocol`·`KeyTransferNetwork`), QR 코드 생성·디코드 왕복(`QrCodeBitmap`), 마이크 제곱 볼륨 커브·에코 200ms/feedback 0.65 튜닝, 에코 DSP, `AppUpdater` 버전 비교·SHA-256·에셋 선택, 임베드 제한 시 웹 재생 수동 전환 정책(`WebPlayback`), YouTube 로그인·쿠키 유지 정책, 공식 YouTube 앱·기본 브라우저 외부 열기 정책(`ExternalPlayback`: 모드 저장·기본값·watchUrl·영상 ID 검증·매니페스트/레이아웃 계약), 레이아웃/매니페스트/에셋 계약을 JUnit으로 검증합니다.

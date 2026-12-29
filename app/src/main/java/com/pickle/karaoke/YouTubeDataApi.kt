@@ -21,6 +21,10 @@ object YouTubeDataApi {
     const val REGION_CODE = "KR"
     const val RELEVANCE_LANGUAGE = "ko"
 
+    /** YouTube Data API v3 키 길이 허용 범위(구글 발급 키는 보통 39자). */
+    const val MIN_API_KEY_LENGTH = 10
+    const val MAX_API_KEY_LENGTH = 200
+
     const val STATUS_SET = "상태: 설정됨 · YouTube API 임베드 허용 필터 사용 중"
     const val STATUS_NOT_SET = "상태: 설정 안 됨 · 기본 검색 + 차단 기억 사용"
     const val NETWORK_MESSAGE = "YouTube API에 연결하지 못했습니다. 기존 검색으로 전환합니다."
@@ -42,6 +46,21 @@ object YouTubeDataApi {
     ) : IOException(userMessage)
 
     fun isConfigured(apiKey: String?): Boolean = !apiKey.isNullOrBlank()
+
+    /**
+     * 붙여넣기·전송된 키에서 공백·줄바꿈·제어문자를 제거한다.
+     * 이 함수도 키 값을 밖으로 출력하지 않으며, 정리된 값은 저장에만 쓴다.
+     */
+    fun sanitizeKey(raw: String?): String =
+        raw.orEmpty().filterNot { it.isWhitespace() || it.isISOControl() }.trim()
+
+    /** 정리된 키가 합리적인 길이와 문자(영문·숫자·`-`·`_`)로만 되어 있는지 검사한다. */
+    fun isValidKeyFormat(key: String): Boolean {
+        if (key.length !in MIN_API_KEY_LENGTH..MAX_API_KEY_LENGTH) return false
+        return key.all { c ->
+            c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_'
+        }
+    }
 
     /** 화면·토스트에 표시하는 키 상태 문구(키 값 자체는 표시하지 않음). */
     fun keyStatusText(apiKey: String?): String = if (isConfigured(apiKey)) STATUS_SET else STATUS_NOT_SET

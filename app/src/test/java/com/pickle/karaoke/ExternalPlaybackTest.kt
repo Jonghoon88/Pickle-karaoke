@@ -275,7 +275,7 @@ class ExternalPlaybackTest {
             "재생 방식 · 외부 열기", "기본 재생 방식",
             "앱 내 플레이어", "공식 YouTube 앱", "기본 브라우저",
             "YouTube 앱", "브라우저",
-            "재생 방식 · 외부 열기", "업데이트 확인 (v1.0.6)",
+            "재생 방식 · 외부 열기", "업데이트 확인 (v1.0.7)",
             "로그인할 수 없음",
         )) {
             assertTrue("문구 누락: $label", strings.contains(label))
