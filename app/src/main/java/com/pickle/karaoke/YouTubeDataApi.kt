@@ -17,7 +17,8 @@ import java.util.Locale
  */
 object YouTubeDataApi {
     const val SEARCH_ENDPOINT = "https://www.googleapis.com/youtube/v3/search"
-    const val MAX_RESULTS = 25
+    /** `search.list` 허용 최대치(1~50). 쿼터(100 units)는 같으므로 50개를 받아 엄격 필터 여유를 둔다. */
+    const val MAX_RESULTS = 50
     const val REGION_CODE = "KR"
     const val RELEVANCE_LANGUAGE = "ko"
 
@@ -78,7 +79,7 @@ object YouTubeDataApi {
 
     /**
      * `search.list` 요청 URL.
-     * `part=snippet&type=video&videoEmbeddable=true&maxResults=25&regionCode=KR&relevanceLanguage=ko&q=...&key=...`
+     * `part=snippet&type=video&videoEmbeddable=true&maxResults=50&regionCode=KR&relevanceLanguage=ko&q=...&key=...`
      */
     fun searchUrl(apiKey: String, query: String): String {
         val q = URLEncoder.encode(query, "UTF-8")

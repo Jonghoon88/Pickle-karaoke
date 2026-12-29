@@ -98,13 +98,125 @@ class SearchQueryTest {
             song("6", "응급실 라이브"),
         )
         val filtered = SearchQuery.filterResults(list, autoFilter = true)
-        assertEquals(listOf("1", "4", "5", "6"), filtered.map { it.videoId })
+        // 엄격 화이트리스트: 노래방 신호가 없는 "응급실 라이브"(6)는 제외된다
+        assertEquals(listOf("1", "4", "5"), filtered.map { it.videoId })
     }
 
     @Test
     fun filterResultsKeepsKaraokeEvenWithNoiseWord() {
         val list = listOf(song("1", "직캠처럼 보이는 TJ 노래방 영상"))
         assertEquals(1, SearchQuery.filterResults(list, autoFilter = true).size)
+    }
+
+    @Test
+    fun strictFilterDropsLyricsPlainVocalCoverLiveAndNoiseVideos() {
+        val list = listOf(
+            song("lyrics", "서지원 - 내 눈물 모아 [가사/Lyrics]", "웅키"),
+            song("lyrics2", "서지원 - 내 눈물 모아 (가사/lyrics)", "웅키"),
+            song("plain", "서지원 - 내 눈물 모아"),
+            song("audio", "서지원 - 내 눈물 모아 (Official Audio)"),
+            song("cover", "내눈물모아 커버"),
+            song("live", "서지원 내눈물모아 라이브"),
+            song("cover2", "내눈물모아 Cover"),
+            song("bulleo", "내눈물모아 불러보았습니다"),
+            song("short", "내눈물모아 #shorts"),
+            song("playlist", "내눈물모아 1시간 플레이리스트"),
+            song("eunsung", "[은성반주기] 내눈물모아 - 서지원 /악보/MR/가사", "은성반주기"),
+        )
+        val filtered = SearchQuery.filterResults(list, autoFilter = true)
+        assertEquals(listOf("eunsung"), filtered.map { it.videoId })
+    }
+
+    @Test
+    fun strictWhitelistKeepsAllKaraokeAndAccompanimentSignals() {
+        val list = listOf(
+            song("tj", "내눈물모아 - 서지원 (TJ 노래방)"),
+            song("ky", "내눈물모아 - 서지원 (금영노래방 46218)"),
+            song("kybrand", "내눈물모아 - 서지원 (KY 82103)"),
+            song("mr", "내눈물모아 - 서지원 (MR)"),
+            song("karaoke", "내눈물모아 - 서지원 (Karaoke ver.)"),
+            song("inst", "내눈물모아 - 서지원 (Instrumental)"),
+            song("offvocal", "내눈물모아 - 서지원 (Off Vocal)"),
+            song("banju", "내눈물모아 - 서지원 (반주)"),
+            song("banjugi", "[은성반주기] 내눈물모아 - 서지원 /악보/MR/가사"),
+            song("channelBanjugi", "내눈물모아 - 서지원", "은성반주기"),
+            song("room", "내눈물모아 - 서지원 노래방"),
+            song("garaoke", "내눈물모아 가라오케"),
+            song("singalong", "내눈물모아 싱어롱"),
+            song("practice", "내눈물모아 노래연습"),
+            song("instAbbr", "내눈물모아 (inst)"),
+        )
+        val filtered = SearchQuery.filterResults(list, autoFilter = true)
+        assertEquals(list.map { it.videoId }.toSet(), filtered.map { it.videoId }.toSet())
+    }
+
+    @Test
+    fun priorityRankingOrderIsBrandThenAccompanimentThenOtherKaraokeStable() {
+        val list = listOf(
+            song("other1", "내눈물모아 노래방"),
+            song("mr1", "내눈물모아 MR 반주"),
+            song("tj1", "내눈물모아 - 서지원 (TJ 52341)"),
+            song("other2", "내눈물모아 가라오케"),
+            song("eunsung", "[은성반주기] 내눈물모아 - 서지원 /악보/MR/가사"),
+            song("ky1", "내눈물모아 - 서지원 (금영 46218)"),
+            song("karaoke", "내눈물모아 Karaoke"),
+            song("tj2", "내눈물모아 - 서지원 TJ노래방 11111"),
+        )
+        val filtered = SearchQuery.filterResults(list, autoFilter = true)
+        assertEquals(
+            listOf("tj1", "ky1", "tj2", "mr1", "eunsung", "karaoke", "other1", "other2"),
+            filtered.map { it.videoId }
+        )
+    }
+
+    @Test
+    fun instAndKySignalsUseWordBoundarySoInstagramInsteadLuckyDoNotMatch() {
+        assertFalse(SearchQuery.hasKaraokeSignal("Instagram에서 본 영상"))
+        assertFalse(SearchQuery.hasKaraokeSignal("내눈물모아 Instagram"))
+        assertFalse(SearchQuery.hasKaraokeSignal("instead of this"))
+        assertFalse(SearchQuery.hasKaraokeSignal("Lucky Day"))
+        assertFalse(SearchQuery.hasKaraokeSignal("Whisky"))
+        assertTrue(SearchQuery.hasKaraokeSignal("내눈물모아 (inst)"))
+        assertTrue(SearchQuery.hasKaraokeSignal("내눈물모아 Inst."))
+        assertTrue(SearchQuery.hasKaraokeSignal("내눈물모아 KY 82103"))
+        val list = listOf(
+            song("ig", "내눈물모아 Instagram", "웅키"),
+            song("inst", "내눈물모아 (inst)", "채널"),
+        )
+        assertEquals(listOf("inst"), SearchQuery.filterResults(list, autoFilter = true).map { it.videoId })
+    }
+
+    @Test
+    fun strictFilterFallsBackToLooseListWhenZeroWhitelistMatches() {
+        val list = listOf(
+            song("plain1", "서지원 - 내 눈물 모아"),
+            song("plain2", "서지원 - 내 눈물 모아 (Official Audio)"),
+            song("noise", "서지원 - 내 눈물 모아 직캠"),
+        )
+        // 엄격 화이트리스트는 0곡이지만 기존 느슨한 필터(신호 없음 + 노이즈 없음)는 2곡을 남긴다
+        val filtered = SearchQuery.filterResults(list, autoFilter = true)
+        assertEquals(listOf("plain1", "plain2"), filtered.map { it.videoId })
+    }
+
+    @Test
+    fun noiseWordsAreExcludedWhenOnlyWeakSignalPresentButKeptWithStrongSignal() {
+        val list = listOf(
+            song("weak", "내눈물모아 연주 직캠"),
+            song("weak2", "내눈물모아 피아노 연주 1시간 모음"),
+            song("strong", "내눈물모아 (Instrumental)"),
+            song("strong2", "내눈물모아 반주기 라이브"),
+        )
+        assertEquals(listOf("strong", "strong2"), SearchQuery.filterResults(list, autoFilter = true).map { it.videoId })
+        assertTrue(SearchQuery.hasNoiseSignal("가사/lyrics"))
+        assertTrue(SearchQuery.hasNoiseSignal("[가사/Lyrics]"))
+        assertTrue(SearchQuery.hasNoiseSignal("cover"))
+        assertTrue(SearchQuery.hasNoiseSignal("불러보았"))
+        assertTrue(SearchQuery.hasNoiseSignal("1시간"))
+        assertTrue(SearchQuery.hasNoiseSignal("모음"))
+        assertTrue(SearchQuery.hasNoiseSignal("플레이리스트"))
+        assertTrue(SearchQuery.hasNoiseSignal("playlist"))
+        assertTrue(SearchQuery.hasNoiseSignal("라이브"))
+        assertFalse(SearchQuery.hasNoiseSignal("discover"))
     }
 
     @Test

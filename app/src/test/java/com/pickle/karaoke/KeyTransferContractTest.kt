@@ -21,10 +21,10 @@ class KeyTransferContractTest {
     private fun read(relative: String): String = moduleFile(relative).readText(Charsets.UTF_8)
 
     @Test
-    fun versionWaitsFor107AndZxingDependencyAdded() {
+    fun versionWaitsFor108AndZxingDependencyAdded() {
         val gradle = read("build.gradle")
-        assertTrue(gradle.contains("versionCode 8"))
-        assertTrue(gradle.contains("versionName \"1.0.7\""))
+        assertTrue(gradle.contains("versionCode 9"))
+        assertTrue(gradle.contains("versionName \"1.0.8\""))
         assertTrue(gradle.contains("com.google.zxing:core:3.5.3"))
     }
 
@@ -63,7 +63,7 @@ class KeyTransferContractTest {
             "휴대폰으로 키 보내기", "휴대폰에서 API 키를 받아 저장했습니다!",
             "상태: 설정됨 · YouTube API 임베드 허용 필터 사용 중",
             "남은 시간 %1\$d:%2\$02d",
-            "업데이트 확인 (v1.0.7)",
+            "업데이트 확인 (v1.0.8)",
         )) {
             assertTrue("문구 누락: $label", strings.contains(label))
         }
