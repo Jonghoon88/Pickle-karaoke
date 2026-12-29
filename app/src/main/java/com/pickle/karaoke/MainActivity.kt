@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
     private var expandedPlayer: Boolean = false
     private var sidebarCollapsed: Boolean = false
     private var immersive: Boolean = false
+    // 화면 크게 보기(확장)에 들어가기 직전의 몰입형 전체화면 상태 — 확장을 나갈 때 그대로 되돌린다.
+    private var immersiveBeforeExpand: Boolean = false
     private var updating: Boolean = false
 
     // 임베드 재생 제한 오류(101/150/153) → 차단 기억·다음 후보 자동 전환 상태
@@ -129,9 +131,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnQuickBrowser: TextView
     private lateinit var btnQuickWeb: TextView
     private lateinit var btnExpandPlayer: TextView
+    private lateinit var topHeader: View
     private lateinit var centerColumn: View
     private lateinit var playerCard: View
     private lateinit var playerProgress: View
+    private lateinit var btnFloatingRestore: TextView
     private lateinit var webPlayer: WebView
     private lateinit var tvYouTubeBadge: TextView
     private lateinit var btnSwitchEmbed: TextView
@@ -333,9 +337,11 @@ class MainActivity : AppCompatActivity() {
         btnQuickBrowser = findViewById(R.id.btnQuickBrowser)
         btnQuickWeb = findViewById(R.id.btnQuickWeb)
         btnExpandPlayer = findViewById(R.id.btnExpandPlayer)
+        topHeader = findViewById(R.id.topHeader)
         centerColumn = findViewById(R.id.centerColumn)
         playerCard = findViewById(R.id.playerCard)
         playerProgress = findViewById(R.id.playerProgress)
+        btnFloatingRestore = findViewById(R.id.btnFloatingRestore)
         webPlayer = findViewById(R.id.webPlayer)
         tvYouTubeBadge = findViewById(R.id.tvYouTubeBadge)
         btnSwitchEmbed = findViewById(R.id.btnSwitchEmbed)
@@ -709,6 +715,8 @@ class MainActivity : AppCompatActivity() {
      * Google 공식 로그인 화면을 연다. 광고 차단·프리미엄 우회 없이 본인 계정 로그인만 진행한다.
      */
     private fun openYouTubeLogin() {
+        // 로그인 화면은 크롬을 숨긴 자체 레이아웃을 쓰므로, 확장(전체 영상) 중이면 먼저 빠져나온다.
+        if (expandedPlayer) setTheaterMode(false)
         loginMode = true
         webMode = true
         playerReady = false
@@ -758,13 +766,12 @@ class MainActivity : AppCompatActivity() {
         if (webMode || loginMode) {
             tvYouTubeBadge.setBackgroundResource(R.drawable.bg_pill_amber)
             tvYouTubeBadge.setTextColor(col(R.color.amber))
-            btnSwitchEmbed.visibility = View.VISIBLE
         } else {
             tvYouTubeBadge.setBackgroundResource(R.drawable.bg_badge_dark)
             tvYouTubeBadge.setTextColor(col(R.color.text_primary))
-            btnSwitchEmbed.visibility = View.GONE
         }
-        applyLoginLayout()
+        // 배지·`반주 플레이어로 전환` 버튼·확장 상태를 포함한 크롬 배치를 한 번에 적용한다.
+        applyChromeLayout()
     }
 
     // ---------------------------------------------------------------- 저장 상태 불러오기
@@ -821,10 +828,8 @@ class MainActivity : AppCompatActivity() {
         btnQuickYouTubeApp.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.YOUTUBE_APP) }
         btnQuickBrowser.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.BROWSER) }
         btnQuickWeb.setOnClickListener { openCurrentInWebPlayer() }
-        btnExpandPlayer.setOnClickListener {
-            expandedPlayer = !expandedPlayer
-            applyExpandedPlayer()
-        }
+        btnExpandPlayer.setOnClickListener { setTheaterMode(!expandedPlayer) }
+        btnFloatingRestore.setOnClickListener { setTheaterMode(false) }
         btnErrorOpenWeb.setOnClickListener { openCurrentInWebPlayer() }
         btnErrorOpenYouTube.setOnClickListener { openCurrentOnYouTube() }
         btnErrorPlayNext.setOnClickListener { playNextFromQueue() }
@@ -1182,31 +1187,60 @@ class MainActivity : AppCompatActivity() {
         refreshPlaybackModeUi()
     }
 
+    /**
+     * `화면 크게 보기`(확장) ↔ `화면 복원` 전환.
+     * 확장 중에는 몰입형 전체화면(시스템 바 숨김)으로 들어가고, 해제하면 확장 직전의 몰입 상태로 되돌린다.
+     */
+    private fun setTheaterMode(expand: Boolean) {
+        if (expandedPlayer == expand) return
+        if (expand) {
+            immersiveBeforeExpand = immersive
+            applyImmersiveBars(true)
+        } else {
+            applyImmersiveBars(immersiveBeforeExpand)
+        }
+        expandedPlayer = expand
+        applyExpandedPlayer()
+        if (expand) toast(getString(R.string.theater_hint))
+    }
+
     private fun applyExpandedPlayer() {
-        sidebar.visibility = if (LoginLayout.sidebarVisible(loginMode, expandedPlayer)) View.VISIBLE else View.GONE
-        rightPanel.visibility = if (LoginLayout.rightPanelVisible(loginMode, expandedPlayer)) View.VISIBLE else View.GONE
         btnExpandPlayer.text = getString(if (expandedPlayer) R.string.restore_player else R.string.expand_player)
+        applyChromeLayout()
     }
 
     /**
-     * YouTube/Google 로그인 화면(loginMode)에서는 사이드바·오른쪽 패널·하단 컨트롤 도크·
-     * 예약 바·진행 바를 숨기고 여백을 줄여, 터치 키보드가 올라와도 플레이어 WebView가
-     * 화면 가득 유지되게 한다. 로그인 모드를 나가면 이전 상태(사이드바 접힘, 화면 크게 보기,
-     * 전체화면)를 그대로 복원한다.
+     * 로그인 모드(loginMode)와 `화면 크게 보기`(expandedPlayer) 상태에 맞춰 주변 크롬과 여백을
+     * 한 번에 적용한다. 확장 중이면 사이드바·오른쪽 패널·상단 헤더·진행 바·하단 컨트롤 도크·
+     * `바로 다음 예약곡` 바·플레이어 배지·`반주 플레이어로 전환` 버튼을 모두 숨기고,
+     * 영상 위 오른쪽 위의 떠 있는 `화면 복원` 버튼만 남긴다. 여백을 0으로 만들어 플레이어
+     * 카드(WebView)가 화면 전체를 채우게 한다. 로그인 모드를 나가면 이전 상태(사이드바 접힘,
+     * 화면 크게 보기, 전체화면)를 그대로 복원한다.
      */
-    private fun applyLoginLayout() {
+    private fun applyChromeLayout() {
         if (!::sidebar.isInitialized || !::rightPanel.isInitialized || !::centerColumn.isInitialized) return
         val login = loginMode
-        sidebar.visibility = if (LoginLayout.sidebarVisible(login, expandedPlayer)) View.VISIBLE else View.GONE
-        rightPanel.visibility = if (LoginLayout.rightPanelVisible(login, expandedPlayer)) View.VISIBLE else View.GONE
-        dock.visibility = if (LoginLayout.dockVisible(login)) View.VISIBLE else View.GONE
-        nextBar.visibility = if (LoginLayout.nextBarVisible(login)) View.VISIBLE else View.GONE
-        playerProgress.visibility = if (LoginLayout.progressVisible(login)) View.VISIBLE else View.GONE
-        btnExpandPlayer.visibility = if (LoginLayout.expandButtonVisible(login)) View.VISIBLE else View.GONE
-        tvSongTagBadge.visibility = if (LoginLayout.songTagBadgeVisible(login)) View.VISIBLE else View.GONE
+        val expanded = expandedPlayer
+        sidebar.visibility = if (TheaterLayout.sidebarVisible(login, expanded)) View.VISIBLE else View.GONE
+        rightPanel.visibility = if (TheaterLayout.rightPanelVisible(login, expanded)) View.VISIBLE else View.GONE
+        topHeader.visibility = if (TheaterLayout.topHeaderVisible(login, expanded)) View.VISIBLE else View.GONE
+        dock.visibility = if (TheaterLayout.dockVisible(login, expanded)) View.VISIBLE else View.GONE
+        nextBar.visibility = if (TheaterLayout.nextBarVisible(login, expanded)) View.VISIBLE else View.GONE
+        playerProgress.visibility = if (TheaterLayout.progressVisible(login, expanded)) View.VISIBLE else View.GONE
+        btnExpandPlayer.visibility = if (TheaterLayout.expandButtonVisible(login, expanded)) View.VISIBLE else View.GONE
+        btnFloatingRestore.visibility =
+            if (TheaterLayout.floatingRestoreVisible(login, expanded)) View.VISIBLE else View.GONE
+        tvYouTubeBadge.visibility = if (TheaterLayout.youtubeBadgeVisible(login, expanded)) View.VISIBLE else View.GONE
+        tvSongTagBadge.visibility = if (TheaterLayout.songTagBadgeVisible(login, expanded)) View.VISIBLE else View.GONE
+        if ((webMode || loginMode) && TheaterLayout.switchEmbedVisible(login, expanded)) {
+            btnSwitchEmbed.visibility = View.VISIBLE
+        } else {
+            btnSwitchEmbed.visibility = View.GONE
+        }
+        btnExpandPlayer.text = getString(if (expanded) R.string.restore_player else R.string.expand_player)
 
-        val hPad = dp(LoginLayout.centerHorizontalPaddingDp(login))
-        val vPad = dp(LoginLayout.centerVerticalPaddingDp(login))
+        val hPad = dp(TheaterLayout.centerHorizontalPaddingDp(login, expanded))
+        val vPad = dp(TheaterLayout.centerVerticalPaddingDp(login, expanded))
         val curHPad = centerColumn.paddingStart
         val curVPad = centerColumn.paddingTop
         if (curHPad != hPad || curVPad != vPad) {
@@ -1214,19 +1248,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         (playerCard.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
-            val top = dp(LoginLayout.playerCardTopMarginDp(login))
+            val top = dp(TheaterLayout.playerCardTopMarginDp(login, expanded))
             if (it.topMargin != top) {
                 it.topMargin = top
                 playerCard.layoutParams = it
             }
         }
         (webPlayer.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
-            val m = dp(LoginLayout.webPlayerMarginDp(login))
+            val m = dp(TheaterLayout.webPlayerMarginDp(login, expanded))
             if (it.leftMargin != m || it.topMargin != m || it.rightMargin != m || it.bottomMargin != m) {
                 it.setMargins(m, m, m, m)
                 webPlayer.layoutParams = it
             }
         }
+        // 확장 중에는 테두리·모서리 없는 검은 배경으로 바꾸고, 루트의 시스템 바 인셋 패딩을 걸지 않아
+        // 16:9 영상이 화면 가장자리까지 꽉 찬다.
+        val edgeToEdge = expanded && !login
+        playerCard.setBackgroundResource(if (edgeToEdge) R.drawable.bg_player_expanded else R.drawable.bg_player)
+        if (root.fitsSystemWindows == edgeToEdge) root.fitsSystemWindows = !edgeToEdge
         playerCard.requestLayout()
     }
 
@@ -2286,20 +2325,47 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------------------------------------------------------------- 전체화면
-    private fun toggleImmersive() {
-        immersive = !immersive
+    /** 몰입형 전체화면(시스템 바 숨김 ↔ 복원) 상태를 적용한다. */
+    private fun applyImmersiveBars(on: Boolean) {
+        immersive = on
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        if (immersive) {
+        if (on) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             btnFullscreen.text = if (sidebarCollapsed) "⛶" else "전체화면 끄기"
-            toast("전체화면 모드 — 화면 위쪽을 밀면 시스템 바가 잠깐 나타납니다")
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
             WindowCompat.setDecorFitsSystemWindows(window, true)
             btnFullscreen.text = if (sidebarCollapsed) "⛶" else getString(R.string.btn_fullscreen)
         }
+    }
+
+    private fun toggleImmersive() {
+        val next = !immersive
+        applyImmersiveBars(next)
+        if (next) toast("전체화면 모드 — 화면 위쪽을 밀면 시스템 바가 잠깐 나타납니다")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 확장(전체 영상) 중에는 포커스를 되찾을 때마다 시스템 바를 다시 숨겨 화면 전체를 영상에 내준다.
+        if (hasFocus && expandedPlayer && immersive) {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    /** 확장(전체 영상) 중 Android 뒤로 가기는 `화면 복원`과 같이 이전 레이아웃으로 돌아간다. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (expandedPlayer) {
+            setTheaterMode(false)
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
     // ---------------------------------------------------------------- 업데이트

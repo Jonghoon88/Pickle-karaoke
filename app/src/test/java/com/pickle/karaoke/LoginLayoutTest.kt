@@ -113,30 +113,30 @@ class LoginLayoutTest {
     @Test
     fun mainActivityAppliesAndRestoresLoginLayout() {
         val activity = read("src/main/java/com/pickle/karaoke/MainActivity.kt")
-        assertTrue(activity.contains("private fun applyLoginLayout()"))
+        assertTrue(activity.contains("private fun applyChromeLayout()"))
         assertTrue(
             "로그인 모드 전환 시 레이아웃을 적용해야 합니다",
-            activity.contains("applyLoginLayout()\n    }")
+            activity.contains("applyChromeLayout()\n    }")
         )
-        val fn = activity.substringAfter("private fun applyLoginLayout()").substringBefore("private fun showPage(")
+        val fn = activity.substringAfter("private fun applyChromeLayout()").substringBefore("private fun showPage(")
         for (token in listOf(
-            "LoginLayout.sidebarVisible(login, expandedPlayer)",
-            "LoginLayout.rightPanelVisible(login, expandedPlayer)",
-            "LoginLayout.dockVisible(login)",
-            "LoginLayout.nextBarVisible(login)",
-            "LoginLayout.progressVisible(login)",
-            "LoginLayout.expandButtonVisible(login)",
-            "LoginLayout.songTagBadgeVisible(login)",
-            "LoginLayout.centerHorizontalPaddingDp(login)",
-            "LoginLayout.centerVerticalPaddingDp(login)",
-            "LoginLayout.playerCardTopMarginDp(login)",
-            "LoginLayout.webPlayerMarginDp(login)",
+            "TheaterLayout.sidebarVisible(login, expanded)",
+            "TheaterLayout.rightPanelVisible(login, expanded)",
+            "TheaterLayout.topHeaderVisible(login, expanded)",
+            "TheaterLayout.dockVisible(login, expanded)",
+            "TheaterLayout.nextBarVisible(login, expanded)",
+            "TheaterLayout.progressVisible(login, expanded)",
+            "TheaterLayout.expandButtonVisible(login, expanded)",
+            "TheaterLayout.floatingRestoreVisible(login, expanded)",
+            "TheaterLayout.centerHorizontalPaddingDp(login, expanded)",
+            "TheaterLayout.centerVerticalPaddingDp(login, expanded)",
+            "TheaterLayout.playerCardTopMarginDp(login, expanded)",
+            "TheaterLayout.webPlayerMarginDp(login, expanded)",
         )) {
-            assertTrue("applyLoginLayout에 누락: $token", fn.contains(token))
+            assertTrue("applyChromeLayout에 누락: $token", fn.contains(token))
         }
-        val expanded = activity.substringAfter("private fun applyExpandedPlayer()").substringBefore("private fun applyLoginLayout()")
-        assertTrue(expanded.contains("LoginLayout.sidebarVisible(loginMode, expandedPlayer)"))
-        assertTrue(expanded.contains("LoginLayout.rightPanelVisible(loginMode, expandedPlayer)"))
+        val expanded = activity.substringAfter("private fun applyExpandedPlayer()").substringBefore("private fun applyChromeLayout()")
+        assertTrue(expanded.contains("applyChromeLayout()"))
     }
 
     @Test

@@ -13,7 +13,7 @@
     <string name="btn_settings_mic">설정 · 마이크</string>
     <string name="btn_playback_mode">●  재생 방식 · 외부 열기</string>
     <string name="btn_youtube_login">●  YouTube 로그인</string>
-    <string name="btn_update">업데이트 확인 (v1.0.8)</string>
+    <string name="btn_update">업데이트 확인 (v1.0.9)</string>
     <string name="btn_fullscreen">전체화면 모드</string>
     <string name="btn_collapse">‹ 접기</string>
     <string name="btn_expand">› 펼치기</string>
@@ -25,6 +25,7 @@
     <string name="no_song">재생할 곡을 선택하세요</string>
     <string name="expand_player">화면 크게 보기</string>
     <string name="restore_player">화면 복원</string>
+    <string name="theater_hint">전체 화면 — 오른쪽 위 \'화면 복원\' 또는 뒤로 가기로 돌아옵니다</string>
     <string name="next_auto_on">다음곡 자동재생 켜짐</string>
     <string name="next_auto_off">다음곡 자동재생 꺼짐</string>
     <string name="howling_guide">하울링 주의 안내</string>

@@ -54,7 +54,7 @@ class YouTubeLoginContractTest {
     fun stringsIncludePlaybackModeAndLoginNoticeLabels() {
         val strings = read("src/main/res/values/strings.xml")
         assertTrue(strings.contains("YouTube 로그인"))
-        assertTrue(strings.contains("업데이트 확인 (v1.0.8)"))
+        assertTrue(strings.contains("업데이트 확인 (v1.0.9)"))
         for (label in listOf("재생 방식 · 외부 열기", "앱 내 플레이어", "공식 YouTube 앱", "기본 브라우저", "YouTube 앱", "브라우저")) {
             assertTrue("문구 누락: $label", strings.contains(label))
         }

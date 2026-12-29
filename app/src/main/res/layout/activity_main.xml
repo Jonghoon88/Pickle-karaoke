@@ -248,7 +248,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="10dp"
             android:singleLine="true"
-            android:text="●  업데이트 확인 (v1.0.8)"
+            android:text="●  업데이트 확인 (v1.0.9)"
             android:textColor="@color/green"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -300,7 +300,9 @@
         android:paddingEnd="14dp"
         android:paddingBottom="12dp">
 
+        <!-- 상단 헤더: 지금 재생 중 · 곡 제목 · 빠른 열기 · 화면 크게 보기 (확장 모드에서는 숨긴다) -->
         <LinearLayout
+            android:id="@+id/topHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -615,6 +617,28 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
+
+            <!-- 화면 크게 보기(확장) 중 영상 위 오른쪽 위에 떠 있는 유일한 버튼: 화면 복원 -->
+            <TextView
+                android:id="@+id/btnFloatingRestore"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_gravity="top|end"
+                android:layout_margin="12dp"
+                android:background="@drawable/bg_floating_restore"
+                android:clickable="true"
+                android:elevation="8dp"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:singleLine="true"
+                android:text="@string/restore_player"
+                android:textColor="@color/white"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </FrameLayout>
 
         <!-- 컨트롤 도크 -->
