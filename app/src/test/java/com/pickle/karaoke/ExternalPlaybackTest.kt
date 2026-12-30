@@ -206,22 +206,24 @@ class ExternalPlaybackTest {
 
     // ---------------------------------------------------------- 레이아웃 · 레이아웃 계약
     @Test
-    fun playerTopBarHasQuickExternalOpenButtonsForCurrentSong() {
+    fun playerTopHeaderKeepsOnlyExpandButtonAfterV11010Cleanup() {
         val layout = read("src/main/res/layout/activity_main.xml")
-        assertTrue(layout.contains("@+id/btnQuickYouTubeApp"))
-        assertTrue(layout.contains("@+id/btnQuickBrowser"))
+        // v1.0.10: API 키 검색으로 전환하며 상단의 YouTube 앱·브라우저·유튜브 웹 재생 3버튼은 제거하고 `화면 크게 보기`만 남긴다.
+        assertFalse(layout.contains("@+id/btnQuickYouTubeApp"))
+        assertFalse(layout.contains("@+id/btnQuickBrowser"))
+        assertFalse(layout.contains("@+id/btnQuickWeb"))
         val centerStart = layout.indexOf("@+id/centerColumn")
-        val appBtn = layout.indexOf("@+id/btnQuickYouTubeApp")
-        val browserBtn = layout.indexOf("@+id/btnQuickBrowser")
+        val headerStart = layout.indexOf("@+id/topHeader")
+        val expandBtn = layout.indexOf("@+id/btnExpandPlayer")
         val playerCard = layout.indexOf("@+id/playerCard")
-        assertTrue("빠른 열기 버튼은 중앙 컬럼 안에 있어야 합니다", centerStart in 0 until appBtn)
-        assertTrue("빠른 열기 버튼은 플레이어 카드 위(상단 바)에 있어야 합니다", appBtn < playerCard && browserBtn < playerCard)
-        val appBlock = layout.substringAfter("android:id=\"@+id/btnQuickYouTubeApp\"").substringBefore("/>")
-        val browserBlock = layout.substringAfter("android:id=\"@+id/btnQuickBrowser\"").substringBefore("/>")
-        assertTrue(appBlock.contains("@string/quick_youtube_app"))
-        assertTrue(browserBlock.contains("@string/quick_browser"))
-        assertTrue(appBlock.contains("android:clickable=\"true\""))
-        assertTrue(browserBlock.contains("android:clickable=\"true\""))
+        assertTrue("상단 헤더는 중앙 컬럼 안에 있어야 합니다", centerStart in 0 until headerStart)
+        assertTrue("`화면 크게 보기` 버튼은 플레이어 카드 위(상단 헤더)에 있어야 합니다", headerStart < expandBtn && expandBtn < playerCard)
+        val expandBlock = layout.substringAfter("android:id=\"@+id/btnExpandPlayer\"").substringBefore("/>")
+        assertTrue(expandBlock.contains("@string/expand_player"))
+        assertTrue(expandBlock.contains("android:clickable=\"true\""))
+        // 외부 열기 수단은 사이드바 `재생 방식 · 외부 열기`와 오류 오버레이에 남아 있다.
+        assertTrue(layout.contains("@+id/btnErrorOpenWeb"))
+        assertTrue(layout.contains("@+id/btnPlaybackMode"))
     }
 
     @Test
@@ -275,7 +277,7 @@ class ExternalPlaybackTest {
             "재생 방식 · 외부 열기", "기본 재생 방식",
             "앱 내 플레이어", "공식 YouTube 앱", "기본 브라우저",
             "YouTube 앱", "브라우저",
-            "재생 방식 · 외부 열기", "업데이트 확인 (v1.0.9)",
+            "재생 방식 · 외부 열기", "업데이트 확인 (v1.0.10)",
             "로그인할 수 없음",
         )) {
             assertTrue("문구 누락: $label", strings.contains(label))
@@ -371,10 +373,10 @@ class ExternalPlaybackTest {
     @Test
     fun quickOpenButtonsAndSettingsDialogWireToExternalPlayback() {
         val activity = read("src/main/java/com/pickle/karaoke/MainActivity.kt")
-        assertTrue(activity.contains("btnQuickYouTubeApp = findViewById(R.id.btnQuickYouTubeApp)"))
-        assertTrue(activity.contains("btnQuickBrowser = findViewById(R.id.btnQuickBrowser)"))
-        assertTrue(activity.contains("btnQuickYouTubeApp.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.YOUTUBE_APP) }"))
-        assertTrue(activity.contains("btnQuickBrowser.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.BROWSER) }"))
+        // v1.0.10: 상단 빠른 열기 3버튼 제거 — 바인딩·리스너도 남아 있지 않아야 한다.
+        assertFalse(activity.contains("btnQuickYouTubeApp"))
+        assertFalse(activity.contains("btnQuickBrowser"))
+        assertFalse(activity.contains("btnQuickWeb"))
         assertTrue(activity.contains("private fun openCurrentExternally(mode: ExternalPlayback.PlaybackMode)"))
         val current = activity.substringAfter("private fun openCurrentExternally(").substringBefore("private fun openExternally(")
         assertTrue("빠른 열기도 최근 부른 곡에 기록", current.contains("rememberPlayed(song)"))

@@ -52,10 +52,14 @@ class EmbedFilterContractTest {
     @Test
     fun playerHasManualWebPlayButtons() {
         val layout = read("src/main/res/layout/activity_main.xml")
-        assertTrue(layout.contains("@+id/btnQuickWeb"))
+        // v1.0.10: 상단 빠른 열기 3버튼(YouTube 앱·브라우저·유튜브 웹 재생)은 제거, 오류 오버레이의 수동 웹 재생은 유지
+        assertFalse(layout.contains("@+id/btnQuickWeb"))
+        assertFalse(layout.contains("@+id/btnQuickYouTubeApp"))
+        assertFalse(layout.contains("@+id/btnQuickBrowser"))
         assertTrue(layout.contains("@+id/btnErrorOpenWeb"))
-        assertTrue(layout.contains("@string/quick_web_play"))
         assertTrue(layout.contains("@string/error_open_web_play"))
+        val strings = read("src/main/res/values/strings.xml")
+        assertTrue(strings.contains("유튜브 웹 재생"))
     }
 
     @Test

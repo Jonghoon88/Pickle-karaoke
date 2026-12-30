@@ -248,7 +248,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="10dp"
             android:singleLine="true"
-            android:text="●  업데이트 확인 (v1.0.9)"
+            android:text="●  업데이트 확인 (v1.0.10)"
             android:textColor="@color/green"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -300,7 +300,7 @@
         android:paddingEnd="14dp"
         android:paddingBottom="12dp">
 
-        <!-- 상단 헤더: 지금 재생 중 · 곡 제목 · 빠른 열기 · 화면 크게 보기 (확장 모드에서는 숨긴다) -->
+        <!-- 상단 헤더: 지금 재생 중 · 곡 제목 · 화면 크게 보기 (확장 모드에서는 숨긴다) -->
         <LinearLayout
             android:id="@+id/topHeader"
             android:layout_width="match_parent"
@@ -339,60 +339,6 @@
                     android:textSize="20sp"
                     android:textStyle="bold" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/btnQuickYouTubeApp"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_btn_secondary"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:singleLine="true"
-                android:text="@string/quick_youtube_app"
-                android:textColor="@color/btn_secondary_text"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnQuickBrowser"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_btn_secondary"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:singleLine="true"
-                android:text="@string/quick_browser"
-                android:textColor="@color/btn_secondary_text"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnQuickWeb"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_btn_secondary"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:singleLine="true"
-                android:text="@string/quick_web_play"
-                android:textColor="@color/btn_secondary_text"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btnExpandPlayer"
@@ -485,6 +431,27 @@
                 android:textColor="@color/green"
                 android:textSize="11sp"
                 android:textStyle="bold" />
+
+            <!-- v1.0.10: 영상 한 번 탭 → 일시정지/재생 토글 직후 중앙에 잠깐 뜨는 반투명 피드백 -->
+            <TextView
+                android:id="@+id/tvTapFeedback"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_tap_feedback"
+                android:clickable="false"
+                android:focusable="false"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="26dp"
+                android:paddingTop="16dp"
+                android:paddingEnd="26dp"
+                android:paddingBottom="16dp"
+                android:text=""
+                android:textColor="@color/white"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <!-- 임베드 재생 제한 등 안내 오버레이 -->
             <LinearLayout

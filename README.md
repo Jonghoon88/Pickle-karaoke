@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.9
+# 피클 노래방 (Pickle Karaoke) v1.0.10
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,13 +6,25 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.9"`, `versionCode = 10`
+- **버전**: `versionName = "1.0.10"`, `versionCode = 11`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.9` → `PickleKaraoke-v1.0.9-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.10` → `PickleKaraoke-v1.0.10-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## v1.0.10 변경 사항
+- **마이크 켜짐 상태 양방향 동기화(단일 진실 소스)**: 마이크 관련 화면(메인 하단 바 `마이크 켜짐/꺼짐` 버튼의 초록 활성 불과 문구, `마이크 테스트`/`테스트 중지`, `마이크 볼륨`·`에코 강도` 슬라이더와 수치, `설정 · 마이크` 다이얼로그의 상태 문구·`마이크 테스트 시작/중지` 버튼)을 모두 `MicUiState.snapshot(micEngine.isRunning, store.micVolume, store.echoStrength)` 하나에서 파생시킵니다.
+  - 메인 버튼·`마이크 테스트` 버튼·다이얼로그 테스트 버튼이 모두 `setMicEnabled()` 한 경로로 모이고, 엔진 시작/정지/오류 이벤트·권한 결과·화면 복귀(`onResume`)마다 `syncMicUi()`가 두 화면을 즉시 함께 맞춥니다.
+  - 500ms 안전망 폴링(`micStatePoll` → `reconcileMicUi()`)이 엔진 실행 상태나 저장값이 화면과 어긋난 경우를 감지해 자동으로 다시 맞춥니다.
+  - `MicEchoEngine.captureLoop()`이 읽기 오류·예외로 스스로 끝날 때 `isRunning`이 `true`로 남아 화면이 ‘켜짐’으로 어긋나던 문제를 수정해 `finally`에서 상태를 내리고 `stopped`를 알립니다.
+- **메인 바 `마이크 볼륨`·`에코 강도` 실시간 연동 + `설정 · 마이크` 슬라이더 양방향 동기화**:
+  - 메인 바 슬라이더와 새로 추가한 `설정 · 마이크`의 `마이크 볼륨`·`에코 강도` 슬라이더가 같은 변경 경로(`onMicVolumeChanged`/`onEchoStrengthChanged`)를 씁니다: 즉시 `KaraokeStore`에 저장 → `applyMicParams()`로 실행 중인 `MicEchoEngine`(`micGain`·`echoWet`, 캡처 루프가 매 버퍼마다 읽음)에 반영 → `syncMicUi()`로 양쪽 슬라이더·수치를 함께 갱신합니다.
+  - v1.0.7 제곱 커브(`0..0.9`, 0% = 무음)·`200ms` 에코 딜레이·`wet 0..0.85`·`feedback = wet×0.70(상한 0.65)` 튜닝은 그대로 유지합니다.
+- **영상 화면 한 번 탭 → 일시정지 / 다시 탭 → 재생**: `player.html`에 YouTube iframe 위 투명 탭 레이어(`#tap-layer`)를 올려 iframe 내부가 탭을 가로채지 않게 하고, 단일 탭을 `AndroidBridge.onPlayerTap()`으로 받아 `MainActivity.onVideoTapped()`가 `togglePlayPause()`를 실행합니다(일반 화면·`화면 크게 보기` 모두 같은 플레이어). 토글 직후 중앙에 반투명 `▶ 재생`/`⏸ 일시정지` 피드백(`tvTapFeedback`)을 0.6초 보여 줍니다. `화면 복원`·진행 바·도크 버튼은 WebView 위의 Android 뷰라 탭 레이어와 겹치지 않습니다.
+- **플레이어 상단 불필요 버튼 3개 제거**: 상단 헤더의 `YouTube 앱`·`브라우저`·`유튜브 웹 재생` 빠른 열기 버튼(`btnQuickYouTubeApp`·`btnQuickBrowser`·`btnQuickWeb`)을 레이아웃과 코드에서 완전히 삭제하고 `화면 크게 보기` 버튼만 남겼습니다. 오류 안내 오버레이의 `유튜브 웹 재생`/`YouTube에서 열기`, 사이드바 `재생 방식 · 외부 열기`, `설정 · 마이크`의 `YouTube Data API v3 키`·`폰으로 키 보내기`·임베드 필터 기능은 그대로 유지합니다.
+- **버전**: `versionName = "1.0.10"`, `versionCode = 11` (`업데이트 확인 (v1.0.10)`). 이전 버전과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## v1.0.9 변경 사항
 - **`화면 크게 보기` → 진짜 전체 영상 전체화면**: 예전에는 `화면 크게 보기`를 눌러도 왼쪽 사이드바와 오른쪽 검색/예약 패널만 숨고 상단 헤더·진행 바·하단 컨트롤 도크·`바로 다음 예약곡` 바가 남아, 16:9 노래방 영상이 작아지고 좌우에 큰 검은 기둥이 생겼습니다. 이제는 **영상 말고는 아무것도 남기지 않습니다.**
@@ -104,8 +116,8 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 ### 중앙 YouTube 노래방 플레이어
 - `WebView` + YouTube IFrame Player API(`assets/player.html`)로 검색 결과 곡 재생, 진행 바(드래그 탐색), 남은 시간 표시 (`loadDataWithBaseURL("https://com.pickle.karaoke", …)` + `strict-origin-when-cross-origin` referrer + `origin`으로 오류 153 방지)
-- 상단 **`YouTube 앱`** · **`브라우저`** · **`유튜브 웹 재생`** 빠른 열기 버튼으로 지금 재생 중인 곡을 언제든 앱 밖/모바일 웹에서 열기
-- 상단 **`화면 크게 보기`** 버튼: 주변 크롬을 모두 숨긴 진짜 전체 영상 화면으로 전환(`화면 복원` 플로팅 버튼·뒤로 가기로 복귀)
+- 상단 **`화면 크게 보기`** 버튼: 주변 크롬을 모두 숨긴 진짜 전체 영상 화면으로 전환(`화면 복원` 플로팅 버튼·뒤로 가기로 복귀). v1.0.10부터 상단 헤더에는 이 버튼만 남습니다.
+- 영상 화면 한 번 탭 → 일시정지 / 다시 한 번 탭 → 재생 토글(중앙에 `▶ 재생`/`⏸ 일시정지` 잠깐 표시)
 - Row 1: `처음부터` · `이전곡` · `일시정지/재생` · `다음곡 (우선예약)` · `즐겨찾기` · `다음곡 자동재생` 토글
 - Row 2(마이크 바): `마이크 켜짐/꺼짐` · `마이크 볼륨`(0~100%) · `에코 강도`(0~100%) · `마이크 테스트`
 - Row 3: `재생 속도`(0.8x~1.2x) · `반주 음량`(0~100%) · `하울링 주의 안내`

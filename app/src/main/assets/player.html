@@ -11,6 +11,13 @@
         background: #0D0F12; overflow: hidden;
     }
     #youtube-player { position: absolute; inset: 0; width: 100%; height: 100%; }
+    /* v1.0.10: 영상 화면 한 번 탭 → 일시정지 / 다시 탭 → 재생.
+       iframe 위에 투명 레이어를 덮어 YouTube 내부 컨트롤이 탭을 가로채지 않게 한다. */
+    #tap-layer {
+        position: absolute; inset: 0; z-index: 20;
+        background: transparent; cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
     #hint {
         position: absolute; left: 0; right: 0; top: 44%;
         text-align: center; color: #8B929E;
@@ -22,6 +29,7 @@
 <body>
 <div id="hint">노래를 선택하면 이곳에서 재생됩니다</div>
 <div id="youtube-player"></div>
+<div id="tap-layer"></div>
 <script>
     var player = null;
     var ready = false;
@@ -40,6 +48,15 @@
 
     var tag = document.createElement('script');
     tag.src = 'https://www.youtube.com/iframe_api';
+
+    // 영상 영역 단일 탭 → AndroidBridge.onPlayerTap() → MainActivity가 일시정지↔재생 토글
+    var tapLayer = document.getElementById('tap-layer');
+    if (tapLayer) {
+        tapLayer.addEventListener('click', function (e) {
+            e.preventDefault();
+            bridge('onPlayerTap');
+        });
+    }
     var firstScriptTag = document.getElementsByTagName('script')[0];
     firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
 

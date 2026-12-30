@@ -76,6 +76,10 @@ class MainActivity : AppCompatActivity() {
     private var currentSpeed: Float = 1.0f
 
     private var micTestMode: Boolean = false
+    // 마지막으로 화면에 그린 마이크 상태 — 500ms 안전망 폴링이 어긋남을 감지하는 기준
+    private var micUiRunning: Boolean? = null
+    private var micUiVolume: Int = -1
+    private var micUiEcho: Int = -1
     private var expandedPlayer: Boolean = false
     private var sidebarCollapsed: Boolean = false
     private var immersive: Boolean = false
@@ -127,9 +131,6 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvNowPlayingTag: TextView
     private lateinit var tvNowPlayingTitle: TextView
-    private lateinit var btnQuickYouTubeApp: TextView
-    private lateinit var btnQuickBrowser: TextView
-    private lateinit var btnQuickWeb: TextView
     private lateinit var btnExpandPlayer: TextView
     private lateinit var topHeader: View
     private lateinit var centerColumn: View
@@ -140,6 +141,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvYouTubeBadge: TextView
     private lateinit var btnSwitchEmbed: TextView
     private lateinit var tvSongTagBadge: TextView
+    private lateinit var tvTapFeedback: TextView
     private lateinit var playerErrorOverlay: View
     private lateinit var tvPlayerError: TextView
     private lateinit var tvPlayerErrorDetail: TextView
@@ -217,6 +219,10 @@ class MainActivity : AppCompatActivity() {
     private var dlgOutputs: TextView? = null
     private var dlgInputInfo: TextView? = null
     private var dlgMicTest: TextView? = null
+    private var dlgSeekMicVol: SeekBar? = null
+    private var dlgTvMicVolVal: TextView? = null
+    private var dlgSeekEcho: SeekBar? = null
+    private var dlgTvEchoVal: TextView? = null
     private var dlgApiKeyInput: EditText? = null
     private var dlgApiKeyStatus: TextView? = null
     private var dlgBlocklistStatus: TextView? = null
@@ -247,7 +253,7 @@ class MainActivity : AppCompatActivity() {
         if (!audioOk) {
             micTestMode = false
             toast("마이크 권한이 없어 사용할 수 없습니다. 시스템 설정에서 '마이크' 권한을 허용해 주세요.")
-            updateMicUi()
+            syncMicUi()
         } else {
             if (!btOk) toast("블루투스 연결 권한이 없어 내장 마이크로만 동작합니다.")
             startMicEngine()
@@ -277,12 +283,16 @@ class MainActivity : AppCompatActivity() {
         updateBtPill()
         refreshSettingsDialog()
         refreshPlaybackModeUi()
+        syncMicUi()
         mainHandler.removeCallbacks(btPoll)
         mainHandler.postDelayed(btPoll, 3000)
+        mainHandler.removeCallbacks(micStatePoll)
+        mainHandler.post(micStatePoll)
     }
 
     override fun onPause() {
         mainHandler.removeCallbacks(btPoll)
+        mainHandler.removeCallbacks(micStatePoll)
         flushCookies()
         super.onPause()
     }
@@ -333,9 +343,6 @@ class MainActivity : AppCompatActivity() {
 
         tvNowPlayingTag = findViewById(R.id.tvNowPlayingTag)
         tvNowPlayingTitle = findViewById(R.id.tvNowPlayingTitle)
-        btnQuickYouTubeApp = findViewById(R.id.btnQuickYouTubeApp)
-        btnQuickBrowser = findViewById(R.id.btnQuickBrowser)
-        btnQuickWeb = findViewById(R.id.btnQuickWeb)
         btnExpandPlayer = findViewById(R.id.btnExpandPlayer)
         topHeader = findViewById(R.id.topHeader)
         centerColumn = findViewById(R.id.centerColumn)
@@ -346,6 +353,7 @@ class MainActivity : AppCompatActivity() {
         tvYouTubeBadge = findViewById(R.id.tvYouTubeBadge)
         btnSwitchEmbed = findViewById(R.id.btnSwitchEmbed)
         tvSongTagBadge = findViewById(R.id.tvSongTagBadge)
+        tvTapFeedback = findViewById(R.id.tvTapFeedback)
         playerErrorOverlay = findViewById(R.id.playerErrorOverlay)
         tvPlayerError = findViewById(R.id.tvPlayerError)
         tvPlayerErrorDetail = findViewById(R.id.tvPlayerErrorDetail)
@@ -586,6 +594,12 @@ class MainActivity : AppCompatActivity() {
         fun onBridgeError(code: Int) {
             runOnUiThread { if (!webMode) handleBridgeError(code) }
         }
+
+        /** player.html 영상 영역 단일 탭 → 일시정지↔재생 토글. */
+        @JavascriptInterface
+        fun onPlayerTap() {
+            runOnUiThread { if (!webMode && !loginMode) onVideoTapped() }
+        }
     }
 
     /** player.html 임베드 플레이어 API 호출 (웹 재생 모드에서는 무시). */
@@ -792,11 +806,10 @@ class MainActivity : AppCompatActivity() {
         seekMicVol.progress = store.micVolume
         seekEcho.progress = store.echoStrength
         seekAccomp.progress = store.accompanimentVolume
-        tvMicVolVal.text = "${store.micVolume}%"
-        tvEchoVal.text = "${store.echoStrength}%"
         tvAccompVal.text = "${store.accompanimentVolume}%"
         seekProgress.max = 1000
         applyMicParams()
+        syncMicUi()
     }
 
     // ---------------------------------------------------------------- 리스너
@@ -825,9 +838,6 @@ class MainActivity : AppCompatActivity() {
         btnUpdate.setOnClickListener { checkForUpdates() }
 
         // 플레이어
-        btnQuickYouTubeApp.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.YOUTUBE_APP) }
-        btnQuickBrowser.setOnClickListener { openCurrentExternally(ExternalPlayback.PlaybackMode.BROWSER) }
-        btnQuickWeb.setOnClickListener { openCurrentInWebPlayer() }
         btnExpandPlayer.setOnClickListener { setTheaterMode(!expandedPlayer) }
         btnFloatingRestore.setOnClickListener { setTheaterMode(false) }
         btnErrorOpenWeb.setOnClickListener { openCurrentInWebPlayer() }
@@ -861,20 +871,14 @@ class MainActivity : AppCompatActivity() {
             toast(if (autoNext) "다음곡 자동재생을 켰습니다" else "다음곡 자동재생을 껐습니다")
         }
 
-        // 마이크 바
+        // 마이크 바 — 메인 바와 `설정 · 마이크` 슬라이더가 같은 단일 변경 경로를 쓴다.
         btnMicToggle.setOnClickListener { toggleMic() }
         btnMicTest.setOnClickListener { toggleMicTest() }
         seekMicVol.setOnSeekBarChangeListener(simpleSeek { progress ->
-            store.micVolume = progress
-            tvMicVolVal.text = "$progress%"
-            applyMicParams()
-            refreshSettingsDialog()
+            onMicVolumeChanged(progress)
         })
         seekEcho.setOnSeekBarChangeListener(simpleSeek { progress ->
-            store.echoStrength = progress
-            tvEchoVal.text = "$progress%"
-            applyMicParams()
-            refreshSettingsDialog()
+            onEchoStrengthChanged(progress)
         })
 
         // 속도 칩
@@ -974,7 +978,7 @@ class MainActivity : AppCompatActivity() {
         updateAutoFilterUi()
         updateChipUi()
         updateSpeedChips()
-        updateMicUi()
+        syncMicUi()
         updateBtPill()
         updateQueueUi()
         updateLibraryUi()
@@ -1098,19 +1102,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateMicUi() {
-        val running = micEngine.isRunning
-        if (running) {
-            btnMicToggle.text = "● 마이크 켜짐"
-            btnMicToggle.setBackgroundResource(R.drawable.bg_btn_green)
-            btnMicToggle.setTextColor(col(R.color.green))
-        } else {
-            btnMicToggle.text = "● 마이크 꺼짐"
-            btnMicToggle.setBackgroundResource(R.drawable.bg_btn_secondary)
-            btnMicToggle.setTextColor(col(R.color.text_secondary))
+    /**
+     * 마이크 관련 모든 화면을 단일 진실 소스([MicEchoEngine.isRunning], [KaraokeStore.micVolume],
+     * [KaraokeStore.echoStrength])에서 다시 계산해 한 번에 맞춘다.
+     *
+     * - 메인 하단 바: `마이크 켜짐/꺼짐` 버튼 문구·활성(초록) 불, `마이크 테스트`/`테스트 중지`, `마이크 볼륨`·`에코 강도` 슬라이더와 수치
+     * - `설정 · 마이크` 다이얼로그: 상태 문구, `마이크 테스트 시작/중지`, 볼륨·에코 슬라이더와 수치
+     *
+     * 메인 버튼·다이얼로그 버튼·권한 결과·엔진 이벤트·슬라이더 어느 경로로 바뀌든 이 함수만 거치므로
+     * 두 화면이 어긋나지 않는다(양방향 동기화).
+     */
+    private fun syncMicUi() {
+        if (!::btnMicToggle.isInitialized) return
+        val snap = MicUiState.snapshot(micEngine.isRunning, store.micVolume, store.echoStrength)
+        // 메인 하단 컨트롤 바 — 마이크 켜짐/꺼짐 버튼(초록 활성 불 + 문구)
+        btnMicToggle.text = snap.toggleText
+        btnMicToggle.setBackgroundResource(if (snap.toggleActive) R.drawable.bg_btn_green else R.drawable.bg_btn_secondary)
+        btnMicToggle.setTextColor(col(if (snap.toggleActive) R.color.green else R.color.text_secondary))
+        btnMicTest.text = snap.testButtonText
+        // 메인 바 슬라이더·수치 — `설정 · 마이크`에서 바꿔도 여기로 즉시 따라온다.
+        if (snap.needsVolumeSeekSync(seekMicVol.progress)) seekMicVol.progress = snap.volumePercent
+        if (snap.needsEchoSeekSync(seekEcho.progress)) seekEcho.progress = snap.echoPercent
+        tvMicVolVal.text = snap.volumeLabel
+        tvEchoVal.text = snap.echoLabel
+        // `설정 · 마이크` 다이얼로그(열려 있을 때만)
+        if (settingsDialog != null) {
+            dlgMicState?.text = snap.dialogStateText(micEngine.inputName, micEngine.sampleRate)
+            dlgMicState?.setTextColor(col(if (snap.running) R.color.green else R.color.text_secondary))
+            dlgMicTest?.text = snap.dialogTestButtonText
+            dlgMicTest?.setBackgroundResource(if (snap.running) R.drawable.bg_btn_amber else R.drawable.bg_btn_green)
+            dlgMicTest?.setTextColor(col(if (snap.running) R.color.amber else R.color.green))
+            dlgSeekMicVol?.let { if (snap.needsVolumeSeekSync(it.progress)) it.progress = snap.volumePercent }
+            dlgSeekEcho?.let { if (snap.needsEchoSeekSync(it.progress)) it.progress = snap.echoPercent }
+            dlgTvMicVolVal?.text = snap.volumeLabel
+            dlgTvEchoVal?.text = snap.echoLabel
         }
-        btnMicTest.text = if (running) "테스트 중지" else "마이크 테스트"
-        refreshSettingsDialog()
+        micUiRunning = snap.running
+        micUiVolume = snap.volumePercent
+        micUiEcho = snap.echoPercent
+    }
+
+    /** 엔진 실행 상태나 저장값이 마지막으로 그린 값과 달라졌을 때만 다시 맞춘다. */
+    private fun reconcileMicUi() {
+        if (micUiRunning != micEngine.isRunning || micUiVolume != store.micVolume || micUiEcho != store.echoStrength) {
+            syncMicUi()
+        }
+    }
+
+    /** 엔진이 밖에서 멈추거나 값이 바뀌어도 화면이 어긋나지 않도록 500ms마다 확인하는 안전망. */
+    private val micStatePoll = object : Runnable {
+        override fun run() {
+            reconcileMicUi()
+            mainHandler.postDelayed(this, 500L)
+        }
     }
 
     private fun updateBtPill() {
@@ -1370,6 +1414,40 @@ class MainActivity : AppCompatActivity() {
             isPlaying = true
         }
         updatePlayPauseButton()
+    }
+
+    /**
+     * 영상 화면을 한 번 탭하면 재생 중에는 일시정지, 멈춰 있으면 다시 재생한다.
+     * player.html의 투명 탭 레이어가 YouTube iframe의 터치를 가로채지 않고
+     * `AndroidBridge.onPlayerTap()`으로 알려 주며, `화면 복원`·진행 바 같은 Android 버튼은
+     * WebView 위에 있어 이 경로와 겹치지 않는다. 일반 화면·`화면 크게 보기` 모두 같은 플레이어를 쓴다.
+     */
+    private fun onVideoTapped() {
+        val allowed = VideoTap.shouldToggle(
+            hasSong = currentSong != null,
+            playerReady = playerReady,
+            webMode = webMode,
+            loginMode = loginMode,
+            errorVisible = playerErrorOverlay.visibility == View.VISIBLE,
+            externalMode = ExternalPlayback.shouldOpenExternal(store.playbackMode),
+        )
+        if (!allowed) return
+        val wasPlaying = isPlaying
+        togglePlayPause()
+        showTapFeedback(pausedNow = wasPlaying)
+    }
+
+    /** 탭 토글 직후 영상 중앙에 재생/일시정지 아이콘을 잠깐 보여 준다. */
+    private fun showTapFeedback(pausedNow: Boolean) {
+        if (!::tvTapFeedback.isInitialized) return
+        tvTapFeedback.text = VideoTap.feedbackText(pausedNow)
+        tvTapFeedback.visibility = View.VISIBLE
+        mainHandler.removeCallbacks(hideTapFeedback)
+        mainHandler.postDelayed(hideTapFeedback, VideoTap.FEEDBACK_MS)
+    }
+
+    private val hideTapFeedback = Runnable {
+        if (::tvTapFeedback.isInitialized) tvTapFeedback.visibility = View.GONE
     }
 
     private fun playNextFromQueue() {
@@ -1909,6 +1987,25 @@ class MainActivity : AppCompatActivity() {
         micEngine.echoWet = MicEchoEngine.echoStrengthToWet(store.echoStrength)
     }
 
+    /**
+     * `마이크 볼륨` 변경의 단일 경로: 메인 바 슬라이더와 `설정 · 마이크` 슬라이더가
+     * 둘 다 이 함수를 부른다. 저장 → 실행 중인 엔진에 즉시 반영 → 양쪽 슬라이더·수치를 한 번에 맞춘다.
+     */
+    private fun onMicVolumeChanged(percent: Int) {
+        val value = MicUiState.resolveVolume(store.micVolume, percent)
+        if (store.micVolume != value) store.micVolume = value
+        applyMicParams()
+        syncMicUi()
+    }
+
+    /** `에코 강도` 변경의 단일 경로(메인 바 ↔ `설정 · 마이크` 양방향 동기화). */
+    private fun onEchoStrengthChanged(percent: Int) {
+        val value = MicUiState.resolveEcho(store.echoStrength, percent)
+        if (store.echoStrength != value) store.echoStrength = value
+        applyMicParams()
+        syncMicUi()
+    }
+
     private fun hasPermission(permission: String): Boolean =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
@@ -1930,46 +2027,51 @@ class MainActivity : AppCompatActivity() {
         applyMicParams()
         val ok = micEngine.start()
         if (!ok) micTestMode = false
-        updateMicUi()
+        syncMicUi()
         updateBtPill()
     }
 
     private fun toggleMic() {
-        if (micEngine.isRunning) {
-            micTestMode = false
-            micEngine.stop()
-        } else {
-            micTestMode = false
-            requestPermissionAndStartMic()
-        }
+        setMicEnabled(on = !micEngine.isRunning, viaTest = false)
     }
 
     private fun toggleMicTest() {
-        if (micEngine.isRunning) {
+        setMicEnabled(on = !micEngine.isRunning, viaTest = true)
+    }
+
+    /**
+     * 마이크 켜기/끄기의 단일 경로. 메인 `마이크 켜짐/꺼짐` 버튼·`마이크 테스트` 버튼·
+     * `설정 · 마이크`의 `마이크 테스트 시작/중지` 버튼이 모두 여기를 거치고,
+     * 실제 상태가 바뀌면 [syncMicUi]가 양쪽 화면을 함께 맞춘다.
+     */
+    private fun setMicEnabled(on: Boolean, viaTest: Boolean) {
+        if (on) {
+            micTestMode = viaTest
+            requestPermissionAndStartMic()
+        } else {
             micTestMode = false
             micEngine.stop()
-        } else {
-            micTestMode = true
-            requestPermissionAndStartMic()
+            syncMicUi()
+            updateBtPill()
         }
     }
 
     private fun handleMicEvent(message: String) {
         when {
             message == "started" -> {
-                updateMicUi()
+                syncMicUi()
                 updateBtPill()
                 if (micTestMode) toast("마이크 테스트 중 — 태블릿 스피커로 소리가 나는지 확인하세요")
             }
             message == "stopped" -> {
                 micTestMode = false
-                updateMicUi()
+                syncMicUi()
                 updateBtPill()
             }
             message.startsWith("error:") -> {
                 micTestMode = false
                 toast(message.removePrefix("error:"))
-                updateMicUi()
+                syncMicUi()
                 updateBtPill()
             }
         }
@@ -2093,6 +2195,13 @@ class MainActivity : AppCompatActivity() {
         dlgOutputs = dialog.findViewById(R.id.tvOutputsList)
         dlgInputInfo = dialog.findViewById(R.id.tvInputInfo)
         dlgMicTest = dialog.findViewById(R.id.btnDialogMicTest)
+        // `설정 · 마이크`의 마이크 볼륨·에코 강도 슬라이더 — 메인 바 슬라이더와 같은 단일 변경 경로를 쓴다.
+        dlgSeekMicVol = dialog.findViewById(R.id.seekDlgMicVol)
+        dlgTvMicVolVal = dialog.findViewById(R.id.tvDlgMicVolVal)
+        dlgSeekEcho = dialog.findViewById(R.id.seekDlgEcho)
+        dlgTvEchoVal = dialog.findViewById(R.id.tvDlgEchoVal)
+        dlgSeekMicVol?.setOnSeekBarChangeListener(simpleSeek { progress -> onMicVolumeChanged(progress) })
+        dlgSeekEcho?.setOnSeekBarChangeListener(simpleSeek { progress -> onEchoStrengthChanged(progress) })
         dialog.findViewById<TextView>(R.id.btnDialogBluetoothSettings).setOnClickListener {
             openBluetoothSettings()
         }
@@ -2139,6 +2248,10 @@ class MainActivity : AppCompatActivity() {
             dlgOutputs = null
             dlgInputInfo = null
             dlgMicTest = null
+            dlgSeekMicVol = null
+            dlgTvMicVolVal = null
+            dlgSeekEcho = null
+            dlgTvEchoVal = null
             dlgApiKeyInput = null
             dlgApiKeyStatus = null
             dlgBlocklistStatus = null
@@ -2162,18 +2275,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshSettingsDialog() {
         if (settingsDialog == null) return
-        val running = micEngine.isRunning
+        // 마이크 상태 문구·테스트 버튼·볼륨/에코 슬라이더는 단일 소스(syncMicUi)가 함께 맞춘다.
+        syncMicUi()
         val bt = try { micEngine.isBluetoothMicConnected() } catch (_: Exception) { false }
         val outputs = try { micEngine.audioOutputs() } catch (_: Exception) { emptyList() }
-        dlgMicState?.text = if (running) {
-            "마이크 엔진: 작동 중 · ${micEngine.inputName} · ${micEngine.sampleRate}Hz · 마이크 ${store.micVolume}% · 에코 ${store.echoStrength}%"
-        } else {
-            "마이크 엔진: 중지됨"
-        }
-        dlgMicState?.setTextColor(col(if (running) R.color.green else R.color.text_secondary))
-        dlgMicTest?.text = if (running) "마이크 테스트 중지" else "마이크 테스트 시작"
-        dlgMicTest?.setBackgroundResource(if (running) R.drawable.bg_btn_amber else R.drawable.bg_btn_green)
-        dlgMicTest?.setTextColor(col(if (running) R.color.amber else R.color.green))
         dlgOutputs?.text = if (outputs.isEmpty()) "• 출력 장치를 찾지 못했습니다"
         else outputs.joinToString("\n") { "• $it" }
         dlgInputInfo?.text = if (bt) "입력 장치: Bluetooth SCO 마이크 연결됨 — 마이크를 켜면 Bluetooth 마이크로 입력합니다"

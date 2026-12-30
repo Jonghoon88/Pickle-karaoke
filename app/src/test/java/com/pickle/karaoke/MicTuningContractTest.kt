@@ -62,7 +62,7 @@ class MicTuningContractTest {
     @Test
     fun storedVolumeAndEchoAppliedOnStartAndSliderChanges() {
         val activity = read("src/main/java/com/pickle/karaoke/MainActivity.kt")
-        val apply = activity.substringAfter("private fun applyMicParams()").substringBefore("private fun hasPermission")
+        val apply = activity.substringAfter("private fun applyMicParams()").substringBefore("private fun onMicVolumeChanged")
         assertTrue(apply.contains("micEngine.micGain = MicEchoEngine.micVolumeToGain(store.micVolume)"))
         assertTrue(apply.contains("micEngine.echoWet = MicEchoEngine.echoStrengthToWet(store.echoStrength)"))
 
@@ -74,10 +74,19 @@ class MicTuningContractTest {
         val load = activity.substringAfter("private fun loadStoredState()").substringBefore("private fun setupListeners()")
         assertTrue("초기 로드 시 적용", load.contains("applyMicParams()"))
 
+        // v1.0.10: 메인 바·설정 슬라이더 모두 공용 변경 경로(onMicVolumeChanged/onEchoStrengthChanged)로 연결된다.
         val slider = activity.substringAfter("seekMicVol.setOnSeekBarChangeListener").substringBefore("seekEcho.setOnSeekBarChangeListener")
-        assertTrue("슬라이더 즉시 반영", slider.contains("store.micVolume = progress") && slider.contains("applyMicParams()"))
+        assertTrue("메인 볼륨 슬라이더 즉시 반영", slider.contains("onMicVolumeChanged(progress)"))
         val echoSlider = activity.substringAfter("seekEcho.setOnSeekBarChangeListener").substringBefore("speedChips.forEach")
-        assertTrue("에코 슬라이더 즉시 반영", echoSlider.contains("store.echoStrength = progress") && echoSlider.contains("applyMicParams()"))
+        assertTrue("메인 에코 슬라이더 즉시 반영", echoSlider.contains("onEchoStrengthChanged(progress)"))
+        val volumeFn = activity.substringAfter("private fun onMicVolumeChanged(").substringBefore("private fun onEchoStrengthChanged(")
+        assertTrue(volumeFn.contains("store.micVolume = value"))
+        assertTrue(volumeFn.contains("applyMicParams()"))
+        assertTrue(volumeFn.contains("syncMicUi()"))
+        val echoFn = activity.substringAfter("private fun onEchoStrengthChanged(").substringBefore("private fun hasPermission")
+        assertTrue(echoFn.contains("store.echoStrength = value"))
+        assertTrue(echoFn.contains("applyMicParams()"))
+        assertTrue(echoFn.contains("syncMicUi()"))
     }
 
     @Test

@@ -314,6 +314,7 @@ class MicEchoEngine(
     private fun captureLoop(recorder: AudioRecord, player: AudioTrack, rate: Int) {
         val processor = EchoProcessor(rate, delayMs = ECHO_DELAY_MS)
         val buffer = ShortArray(1024)
+        var failure: String? = null
         try {
             while (isRunning) {
                 val n = recorder.read(buffer, 0, buffer.size)
@@ -329,7 +330,25 @@ class MicEchoEngine(
                 player.write(buffer, 0, n)
             }
         } catch (e: Exception) {
-            if (isRunning) onEngineEvent("error:마이크 처리 중 오류: ${e.message ?: e.javaClass.simpleName}")
+            if (isRunning) failure = "마이크 처리 중 오류: ${e.message ?: e.javaClass.simpleName}"
+        } finally {
+            // read 오류·예외로 캡처 루프가 스스로 끝나면 isRunning 이 true 로 남아
+            // 화면이 '켜짐'으로 어긋나므로 여기서 실제 상태를 내리고 알린다.
+            var endedByItself = false
+            synchronized(lock) {
+                if (isRunning && thread === Thread.currentThread()) {
+                    endedByItself = true
+                    isRunning = false
+                    thread = null
+                    try { record?.release() } catch (_: Exception) {}
+                    try { track?.release() } catch (_: Exception) {}
+                    record = null
+                    track = null
+                    try { unrouteBluetooth() } catch (_: Exception) {}
+                }
+            }
+            if (failure != null) onEngineEvent("error:$failure")
+            if (endedByItself) onEngineEvent("stopped")
         }
     }
 
