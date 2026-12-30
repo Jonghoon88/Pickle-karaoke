@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.12
+# 피클 노래방 (Pickle Karaoke) v1.0.13
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,13 +6,31 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.12"`, `versionCode = 13`
+- **버전**: `versionName = "1.0.13"`, `versionCode = 14`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.12` → `PickleKaraoke-v1.0.12-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.13` → `PickleKaraoke-v1.0.13-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## v1.0.13 변경 사항
+- **영상 하단 진행 바를 영상 밖(플레이어 카드 바로 아래 독립 슬림 줄)으로 분리**: 차량에서 `00:34 — 흰색 시크바 — 03:23` 진행 바 오버레이가 YouTube iframe 위에 겹쳐 그려져 아래쪽 가사(`웃으면서`)를 가리던 문제를 고쳤습니다.
+  - `playerProgress`를 `playerCard` FrameLayout 안(`layout_gravity="bottom"` 오버레이)에서 꺼내 `centerColumn`의 `playerCard` 바로 아래·`dock` 바로 위에 **높이 28dp 슬림 줄**로 배치했습니다(`layout_marginTop 4dp`, 전용 배경 `bg_progress_row`). `tvPos`·`seekProgress`(높이 match_parent)·`tvDur` 구성은 그대로입니다.
+  - `화면 크게 보기`(전체화면)와 YouTube 로그인 모드에서는 `TheaterLayout.progressVisible(...)` 계약 그대로 진행 바 줄이 `GONE`이 되어 영상 카드가 화면 전체를 채웁니다.
+  - 영상 상단/모서리의 `▶ YouTube`·곡 태그(`금영 9145`) 배지는 위치·모양 그대로 두었고, 가사와 겹치지 않습니다.
+- **하단 컨트롤 도크·`바로 다음 예약곡` 바 세로 간격 컴팩트화**(BYD 15.6" 가로 화면에서 `0.8x~1.2x`·`반주 음량` 줄과 `바로 다음 예약곡`이 잘리지 않고 한눈에 들어오도록):
+  - 도크: `layout_marginTop` 8→6dp, 패딩 상하 8→5dp(좌우 8dp 유지).
+  - Row 1 재생 버튼(처음부터·이전곡·일시정지·다음곡·즐겨찾기·다음곡 자동재생): 높이 40→36dp.
+  - Row 2 마이크 바: 상단 여백 6→4dp, 마이크 켜기/테스트 버튼 38→34dp, 슬라이더 28→24dp.
+  - Row 3 재생 속도·반주 음량: 상단 여백 6→4dp, 속도 칩(`0.8x~1.2x`) 30→26dp, `하울링 주의 안내` 32→26dp, 반주 음량 슬라이더 28→24dp.
+  - `바로 다음 예약곡` 바: 상단 여백 8→6dp, 패딩 상하 8→5dp, `예약곡 먼저 재생` 버튼 40→36dp, 제목·부제 상단 여백 1→0dp. 진행 바 줄(4+28dp)이 새로 들어가도 전체 고정 크롬 높이는 이전(약 212dp)보다 작아(약 208dp) 영상 카드가 줄지 않습니다.
+- **임베드 제한 곡 검색 단계 완전 필터링 (`YouTubeDataApi.kt`)**: `search.list`(`videoEmbeddable=true`)만으로는 실제 재생 시 `101/150`으로 막히는 영상이 섞여 나오던 문제를 줄였습니다.
+  - 검색 결과 최대 50개 ID를 `videos.list?part=contentDetails,status&id=...` **배치 1회 호출(쿼터 1유닛 추가)**로 확인해 다음을 제외합니다: `status.embeddable == false`, `status.privacyStatus != "public"`(unlisted/private 등), `contentDetails.regionRestriction.blocked`에 `KR` 포함, `contentDetails.regionRestriction.allowed`가 존재하는데 `KR` 미포함, `videos.list` 응답에서 빠진 ID.
+  - `videos.list` 호출 자체가 네트워크·일시 오류로 실패하면 기존 `search.list` 결과를 그대로 사용합니다(검색 자체는 실패하지 않음).
+  - 이미 기기에 저장된 개별 실패 `videoId` 차단 기억(`EmbedBlocklist`)과 v1.0.12의 공식 반주 채널 통차단 해제 정책은 그대로 유지됩니다.
+  - 단위 테스트: `videos.list` URL 배치(최대 50개·중복 제거), 응답 파싱, embeddable=false·unlisted·private·KR blocked·allowed에 KR 없음·응답 누락 ID 제외, 정상 영상 순서 유지, `videos.list` 실패 시 원본 유지, `search()` 연결 계약을 검증합니다.
+- **버전**: `versionName = "1.0.13"`, `versionCode = 14` (`업데이트 확인 (v1.0.13)`). 이전 버전과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## v1.0.12 변경 사항
 - **공식 반주 채널 통째 차단 버그 수정**: 차량에서 `눈을`을 검색했을 때 `검색 결과 (0) · 원본 50개에서 필터 · 차단 기억 48개 숨김`으로 결과가 모두 사라지던 문제를 고쳤습니다.

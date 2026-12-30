@@ -208,6 +208,94 @@ class TheaterLayoutTest {
         assertTrue("로그인으로 전환할 때 확장 상태를 빠져나와야 합니다", login.contains("if (expandedPlayer) setTheaterMode(false)"))
     }
 
+    // ---------------------------------------------------------- v1.0.13 진행 바 분리 · 컴팩트 도크
+    @Test
+    fun progressBarIsSeparateSlimRowBelowPlayerCardNotOverlay() {
+        val layout = read("src/main/res/layout/activity_main.xml")
+        val cardStart = layout.indexOf("android:id=\"@+id/playerCard\"")
+        val cardEnd = layout.indexOf("</FrameLayout>", cardStart)
+        val progressPos = layout.indexOf("android:id=\"@+id/playerProgress\"")
+        val dockPos = layout.indexOf("android:id=\"@+id/dock\"")
+        assertTrue("playerCard를 찾을 수 없습니다", cardStart >= 0 && cardEnd > cardStart)
+        assertTrue(dockPos > cardEnd)
+        assertFalse(
+            "진행 바가 플레이어 카드(영상 위 오버레이) 안에 있으면 가사를 가립니다",
+            layout.substring(cardStart, cardEnd).contains("@+id/playerProgress")
+        )
+        assertTrue("진행 바는 플레이어 카드 바로 바깥(닫는 태그 뒤)에 있어야 합니다", progressPos > cardEnd)
+        assertTrue("진행 바는 도크보다 위에 있어야 합니다", progressPos in (cardEnd + 1) until dockPos)
+        val progressOpenTag = layout.substring(progressPos).substringBefore(">")
+        assertFalse(
+            "오버레이용 layout_gravity=bottom이 남아 있으면 안 됩니다",
+            progressOpenTag.contains("layout_gravity=\"bottom\"")
+        )
+        assertTrue("진행 바 줄은 전용 배경을 씁니다", progressOpenTag.contains("@drawable/bg_progress_row"))
+        val heightMatch = Regex("android:layout_height=\"(\\d+)dp\"").find(progressOpenTag)
+        assertTrue("진행 바 줄 높이가 dp로 필요합니다", heightMatch != null)
+        val h = heightMatch!!.groupValues[1].toInt()
+        assertTrue("진행 바 줄은 28~34dp 슬림이어야 합니다 (현재 ${h}dp)", h in 28..34)
+        val row = layout.substring(progressPos, dockPos)
+        assertTrue("진행 바 줄 안에 tvPos가 있어야 합니다", row.contains("@+id/tvPos"))
+        assertTrue("진행 바 줄 안에 seekProgress가 있어야 합니다", row.contains("@+id/seekProgress"))
+        assertTrue("진행 바 줄 안에 tvDur가 있어야 합니다", row.contains("@+id/tvDur"))
+        // 영상 위 오버레이가 사라졌으므로 플레이어 카드의 마지막 자식은 떠 있는 화면 복원 버튼이다.
+        val cardBlock = layout.substring(cardStart, cardEnd)
+        assertTrue(cardBlock.lastIndexOf("@+id/btnFloatingRestore") > cardBlock.lastIndexOf("@+id/playerErrorOverlay"))
+    }
+
+    @Test
+    fun dockAndNextBarAreCompactedToFitBydLandscapeHeight() {
+        val layout = read("src/main/res/layout/activity_main.xml")
+        val dockStart = layout.indexOf("android:id=\"@+id/dock\"")
+        val nextStart = layout.indexOf("android:id=\"@+id/nextBar\"")
+        val rightPanelStart = layout.indexOf("android:id=\"@+id/rightPanel\"")
+        assertTrue(dockStart in 0 until nextStart)
+        assertTrue(nextStart in 0 until rightPanelStart)
+        val dockBlock = layout.substring(dockStart, nextStart)
+        val dockOpenTag = dockBlock.substringBefore(">")
+        assertTrue("도크 상단 여백은 6dp로 축소합니다", dockOpenTag.contains("android:layout_marginTop=\"6dp\""))
+        assertTrue(
+            "도크 상하 패딩은 5dp로 축소합니다",
+            dockOpenTag.contains("android:paddingTop=\"5dp\"") && dockOpenTag.contains("android:paddingBottom=\"5dp\"")
+        )
+        assertFalse("도크 전체 8dp 패딩이 남아 있으면 안 됩니다", dockOpenTag.contains("android:padding=\"8dp\""))
+        for (id in listOf("btnRestart", "btnPrev", "btnPlayPause", "btnNextPriority", "btnFavorite", "btnAutoNext")) {
+            val block = dockBlock.substringAfter("android:id=\"@+id/$id\"").substringBefore("/>")
+            assertTrue("$id 높이 36dp", block.contains("android:layout_height=\"36dp\""))
+        }
+        for (id in listOf("btnMicToggle", "btnMicTest")) {
+            val block = dockBlock.substringAfter("android:id=\"@+id/$id\"").substringBefore("/>")
+            assertTrue("$id 높이 34dp", block.contains("android:layout_height=\"34dp\""))
+        }
+        for (id in listOf("speed08", "speed09", "speed10", "speed11", "speed12")) {
+            val block = dockBlock.substringAfter("android:id=\"@+id/$id\"").substringBefore("/>")
+            assertTrue("$id 칩 높이 26dp", block.contains("android:layout_height=\"26dp\""))
+        }
+        val howling = dockBlock.substringAfter("android:id=\"@+id/btnHowling\"").substringBefore("/>")
+        assertTrue("btnHowling 높이 26dp", howling.contains("android:layout_height=\"26dp\""))
+        val nextBlock = layout.substring(nextStart, rightPanelStart)
+        val nextOpenTag = nextBlock.substringBefore(">")
+        assertTrue("nextBar 상단 여백은 6dp", nextOpenTag.contains("android:layout_marginTop=\"6dp\""))
+        assertTrue(
+            "nextBar 상하 패딩은 5dp",
+            nextOpenTag.contains("android:paddingTop=\"5dp\"") && nextOpenTag.contains("android:paddingBottom=\"5dp\"")
+        )
+        val nextBtn = nextBlock.substringAfter("android:id=\"@+id/btnPlayNextNow\"").substringBefore("/>")
+        assertTrue("바로 다음 예약곡 버튼 높이 36dp", nextBtn.contains("android:layout_height=\"36dp\""))
+        // 세로 예산(진행 바 4+28 + 도크 6+10+36+38+30 + nextBar 6+10+내용≈40 = 약 208dp)이
+        // v1.0.12의 고정 크롬(도크 8+16+40+44+38 + nextBar 8+16+내용≈42 ≈ 212dp)보다 작아야 한다.
+        val progressHeight = 28
+        val progressMargin = 4
+        val dockHeight = 6 + 5 + 5 + 36 + (4 + 34) + (4 + 26)
+        val nextBarHeight = 6 + 5 + 5 + 40
+        val newFixedBudget = progressMargin + progressHeight + dockHeight + nextBarHeight
+        val oldFixedBudget = (8 + 8 + 8 + 40 + 6 + 38 + 6 + 32) + (8 + 8 + 8 + 42)
+        assertTrue(
+            "새 고정 크롬 예산(${newFixedBudget}dp)이 이전(${oldFixedBudget}dp)보다 작아야 합니다",
+            newFixedBudget < oldFixedBudget
+        )
+    }
+
     @Test
     fun stringsDefineRestoreButtonAndTheaterHint() {
         val strings = read("src/main/res/values/strings.xml")

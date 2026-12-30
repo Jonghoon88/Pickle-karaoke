@@ -11,12 +11,20 @@ import java.util.Locale
  * YouTube Data API v3 `search.list` 공식 클라이언트(순수 Kotlin).
  *
  * - `videoEmbeddable=true`로 검색 단계부터 임베드 허용 영상만 받아온다.
+ * - v1.0.13: 검색 결과 최대 50개의 ID를 `videos.list?part=contentDetails,status` 배치 1회(쿼터 1유닛)로
+ *   조회해 `status.embeddable=false`, `status.privacyStatus != "public"`, `regionRestriction.blocked`에 `KR` 포함,
+ *   `regionRestriction.allowed`가 있는데 `KR` 미포함, 응답에서 빠진 ID를 제외한다.
+ *   `videos.list` 호출 자체가 실패(네트워크/일시 오류)하면 `search.list` 결과를 그대로 사용한다.
  * - API 키는 사용자가 앱 `설정 · 마이크` 다이얼로그에서 직접 입력해 기기 `SharedPreferences`에만 저장하며,
  *   이 코드/리소스/저장소/로그/토스트/오류 메시지 어디에도 하드코딩·출력하지 않는다.
  * - 쿼터 초과·키 오류(400/403/429)는 [ApiException]으로 분류해 호출부가 기존 검색으로 안전하게 폴백한다.
  */
 object YouTubeDataApi {
     const val SEARCH_ENDPOINT = "https://www.googleapis.com/youtube/v3/search"
+    /** v1.0.13: 검색된 영상 ID의 임베드 가능 여부·공개 상태·지역 제한을 배치로 확인하는 공식 엔드포인트. */
+    const val VIDEOS_ENDPOINT = "https://www.googleapis.com/youtube/v3/videos"
+    /** `videos.list`에 한 번에 넣을 수 있는 최대 ID 수. */
+    const val MAX_VIDEOS_BATCH = 50
     /** `search.list` 허용 최대치(1~50). 쿼터(100 units)는 같으므로 50개를 받아 엄격 필터 여유를 둔다. */
     const val MAX_RESULTS = 50
     const val REGION_CODE = "KR"
@@ -45,6 +53,15 @@ object YouTubeDataApi {
         val httpCode: Int = 0,
         val userMessage: String,
     ) : IOException(userMessage)
+
+    /** v1.0.13 `videos.list` 응답에서 읽는 영상별 재생 가능 정보. */
+    data class VideoDetails(
+        val videoId: String,
+        val embeddable: Boolean,
+        val privacyStatus: String,
+        val regionBlocked: Set<String>,
+        val regionAllowed: Set<String>?,
+    )
 
     fun isConfigured(apiKey: String?): Boolean = !apiKey.isNullOrBlank()
 
@@ -86,6 +103,93 @@ object YouTubeDataApi {
         val k = URLEncoder.encode(apiKey.trim(), "UTF-8")
         return "$SEARCH_ENDPOINT?part=snippet&type=video&videoEmbeddable=true&maxResults=$MAX_RESULTS" +
             "&regionCode=$REGION_CODE&relevanceLanguage=$RELEVANCE_LANGUAGE&q=$q&key=$k"
+    }
+
+    /**
+     * `videos.list` 요청 URL.
+     * `part=contentDetails,status&id=<최대 50개 ID 콤마 연결>&key=...`
+     */
+    fun videosUrl(apiKey: String, videoIds: List<String>): String {
+        val ids = videoIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_VIDEOS_BATCH)
+        val k = URLEncoder.encode(apiKey.trim(), "UTF-8")
+        return "$VIDEOS_ENDPOINT?part=contentDetails,status&id=${ids.joinToString(",")}&key=$k"
+    }
+
+    private fun stringSet(array: org.json.JSONArray?): Set<String> {
+        if (array == null) return emptySet()
+        val out = LinkedHashSet<String>()
+        for (i in 0 until array.length()) {
+            val v = array.optString(i).trim().uppercase(Locale.US)
+            if (v.isNotEmpty()) out.add(v)
+        }
+        return out
+    }
+
+    private fun detailsFromRoot(root: JSONObject): Map<String, VideoDetails> {
+        val items = root.optJSONArray("items") ?: return emptyMap()
+        val out = LinkedHashMap<String, VideoDetails>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val id = item.optString("id").trim()
+            if (id.isEmpty()) continue
+            val status = item.optJSONObject("status")
+            val embeddable = status?.optBoolean("embeddable", false) ?: false
+            val privacy = status?.optString("privacyStatus", "").orEmpty()
+            val restriction = item.optJSONObject("contentDetails")?.optJSONObject("regionRestriction")
+            val blocked = stringSet(restriction?.optJSONArray("blocked"))
+            val allowedArray = restriction?.optJSONArray("allowed")
+            val allowed = if (allowedArray != null) stringSet(allowedArray) else null
+            out[id] = VideoDetails(id, embeddable, privacy, blocked, allowed)
+        }
+        return out
+    }
+
+    /** `videos.list` 응답 JSON을 `videoId → [VideoDetails]` 맵으로 바꾼다. */
+    fun parseVideosResponse(json: String?): Map<String, VideoDetails> {
+        if (json.isNullOrBlank()) return emptyMap()
+        val root = try {
+            JSONObject(json)
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        return detailsFromRoot(root)
+    }
+
+    /**
+     * 영상이 [region]에서 임베드 재생 가능한지 판정한다.
+     * - `embeddable == false` → 불가
+     * - `privacyStatus != "public"` (unlisted/private 등) → 불가
+     * - `regionRestriction.blocked`에 지역 포함 → 불가
+     * - `regionRestriction.allowed`가 존재하는데 지역 미포함 → 불가
+     */
+    fun isPlayableInRegion(details: VideoDetails, region: String = REGION_CODE): Boolean {
+        if (!details.embeddable) return false
+        if (details.privacyStatus != "public") return false
+        val code = region.trim().uppercase(Locale.US)
+        if (details.regionBlocked.contains(code)) return false
+        val allowed = details.regionAllowed
+        if (allowed != null && !allowed.contains(code)) return false
+        return true
+    }
+
+    /**
+     * `search.list` 결과에 `videos.list` 응답을 적용해 재생 가능한 곡만 검색 순서대로 남긴다.
+     * - `videosJson`이 null/공백이거나 JSON이 깨져 있으면 `videos.list` 실패로 보고 원본 [songs]를 그대로 돌려준다.
+     * - 응답이 정상이면 위 조건을 통과하지 못한 곡과 응답에 아예 없는 ID를 제외한다.
+     */
+    fun filterPlayable(songs: List<Song>, videosJson: String?): List<Song> {
+        if (songs.isEmpty()) return emptyList()
+        if (videosJson.isNullOrBlank()) return songs
+        val root = try {
+            JSONObject(videosJson)
+        } catch (_: Exception) {
+            return songs
+        }
+        val details = detailsFromRoot(root)
+        return songs.filter { song ->
+            val d = details[song.videoId] ?: return@filter false
+            isPlayableInRegion(d)
+        }
     }
 
     /** `search.list` 응답 JSON을 [Song] 목록으로 바꾼다. 라이브·예정 방송은 제외한다. */
@@ -228,7 +332,10 @@ object YouTubeDataApi {
                 throw classifyHttpError(code, body)
             }
             val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return parseSearchResponse(text)
+            val songs = parseSearchResponse(text)
+            if (songs.isEmpty()) return songs
+            // v1.0.13: 검색 결과 ID를 videos.list 배치 1회로 확인해 임베드 불가·비공개·지역 차단 영상을 제외한다.
+            return filterWithVideoDetails(apiKey, songs)
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
@@ -236,5 +343,35 @@ object YouTubeDataApi {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * `videos.list`를 배치 1회 호출해 [filterPlayable]로 걸러낸다.
+     * 호출 자체가 네트워크·일시 오류(HTTP 오류 포함)로 실패하면 원본 [songs]를 그대로 사용한다.
+     */
+    private fun filterWithVideoDetails(apiKey: String, songs: List<Song>): List<Song> {
+        val text = try {
+            val url = videosUrl(apiKey, songs.map { it.videoId })
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Accept-Language", "ko-KR,ko;q=0.9")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } else {
+                    null
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return songs
+        return filterPlayable(songs, text)
     }
 }

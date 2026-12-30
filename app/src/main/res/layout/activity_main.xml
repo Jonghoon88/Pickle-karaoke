@@ -248,7 +248,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="10dp"
             android:singleLine="true"
-            android:text="●  업데이트 확인 (v1.0.12)"
+            android:text="●  업데이트 확인 (v1.0.13)"
             android:textColor="@color/green"
             android:textSize="11.5sp"
             android:textStyle="bold" />
@@ -542,49 +542,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 진행 바 -->
-            <LinearLayout
-                android:id="@+id/playerProgress"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom"
-                android:background="#CC16181D"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="2dp">
-
-                <TextView
-                    android:id="@+id/tvPos"
-                    android:layout_width="44dp"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:text="00:00"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp" />
-
-                <SeekBar
-                    android:id="@+id/seekProgress"
-                    android:layout_width="0dp"
-                    android:layout_height="28dp"
-                    android:layout_weight="1"
-                    android:progressBackgroundTint="@color/border_strong"
-                    android:progressTint="@color/btn_primary_bg"
-                    android:thumbTint="@color/btn_primary_bg" />
-
-                <TextView
-                    android:id="@+id/tvDur"
-                    android:layout_width="44dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:includeFontPadding="false"
-                    android:text="00:00"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
             <!-- 화면 크게 보기(확장) 중 영상 위 오른쪽 위에 떠 있는 유일한 버튼: 화면 복원 -->
             <TextView
                 android:id="@+id/btnFloatingRestore"
@@ -608,15 +565,59 @@
                 android:visibility="gone" />
         </FrameLayout>
 
+        <!-- 진행 바 (v1.0.13: 영상 위 오버레이 제거 → 플레이어 카드 바로 아래 독립 슬림 줄, 높이 28dp) -->
+        <LinearLayout
+            android:id="@+id/playerProgress"
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_progress_row"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/tvPos"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="00:00"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <SeekBar
+                android:id="@+id/seekProgress"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:progressBackgroundTint="@color/border_strong"
+                android:progressTint="@color/btn_primary_bg"
+                android:thumbTint="@color/btn_primary_bg" />
+
+            <TextView
+                android:id="@+id/tvDur"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:text="00:00"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <!-- 컨트롤 도크 -->
         <LinearLayout
             android:id="@+id/dock"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:background="@drawable/bg_card"
             android:orientation="vertical"
-            android:padding="8dp">
+            android:paddingStart="8dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="5dp">
 
             <!-- Row 1: 재생 컨트롤 -->
             <LinearLayout
@@ -629,7 +630,7 @@
                     android:id="@+id/btnRestart"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="36dp"
                     android:background="@drawable/bg_btn_secondary"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
@@ -641,7 +642,7 @@
                     android:id="@+id/btnPrev"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="36dp"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/bg_btn_secondary"
                     android:paddingStart="12dp"
@@ -654,7 +655,7 @@
                     android:id="@+id/btnPlayPause"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="36dp"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/bg_btn_primary"
                     android:paddingStart="16dp"
@@ -667,7 +668,7 @@
                     android:id="@+id/btnNextPriority"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="36dp"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/bg_btn_blue"
                     android:paddingStart="14dp"
@@ -680,7 +681,7 @@
                     android:id="@+id/btnFavorite"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="36dp"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/bg_btn_secondary"
                     android:paddingStart="12dp"
@@ -698,7 +699,7 @@
                     android:id="@+id/btnAutoNext"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="36dp"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/bg_btn_green"
                     android:paddingStart="12dp"
@@ -712,7 +713,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -720,7 +721,7 @@
                     android:id="@+id/btnMicToggle"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_btn_secondary"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
@@ -741,7 +742,7 @@
                 <SeekBar
                     android:id="@+id/seekMicVol"
                     android:layout_width="0dp"
-                    android:layout_height="28dp"
+                    android:layout_height="24dp"
                     android:layout_weight="1"
                     android:max="100"
                     android:progressBackgroundTint="@color/border_strong"
@@ -771,7 +772,7 @@
                 <SeekBar
                     android:id="@+id/seekEcho"
                     android:layout_width="0dp"
-                    android:layout_height="28dp"
+                    android:layout_height="24dp"
                     android:layout_weight="1"
                     android:max="100"
                     android:progressBackgroundTint="@color/border_strong"
@@ -792,7 +793,7 @@
                     android:id="@+id/btnMicTest"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
+                    android:layout_height="34dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_btn_secondary"
                     android:paddingStart="12dp"
@@ -806,7 +807,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -822,7 +823,7 @@
                 <TextView
                     android:id="@+id/speed08"
                     android:layout_width="44dp"
-                    android:layout_height="30dp"
+                    android:layout_height="26dp"
                     android:layout_marginStart="6dp"
                     android:background="@drawable/bg_chip"
                     android:clickable="true"
@@ -836,7 +837,7 @@
                 <TextView
                     android:id="@+id/speed09"
                     android:layout_width="44dp"
-                    android:layout_height="30dp"
+                    android:layout_height="26dp"
                     android:layout_marginStart="4dp"
                     android:background="@drawable/bg_chip"
                     android:clickable="true"
@@ -850,7 +851,7 @@
                 <TextView
                     android:id="@+id/speed10"
                     android:layout_width="44dp"
-                    android:layout_height="30dp"
+                    android:layout_height="26dp"
                     android:layout_marginStart="4dp"
                     android:background="@drawable/bg_chip_selected"
                     android:clickable="true"
@@ -865,7 +866,7 @@
                 <TextView
                     android:id="@+id/speed11"
                     android:layout_width="44dp"
-                    android:layout_height="30dp"
+                    android:layout_height="26dp"
                     android:layout_marginStart="4dp"
                     android:background="@drawable/bg_chip"
                     android:clickable="true"
@@ -879,7 +880,7 @@
                 <TextView
                     android:id="@+id/speed12"
                     android:layout_width="44dp"
-                    android:layout_height="30dp"
+                    android:layout_height="26dp"
                     android:layout_marginStart="4dp"
                     android:background="@drawable/bg_chip"
                     android:clickable="true"
@@ -903,7 +904,7 @@
                 <SeekBar
                     android:id="@+id/seekAccomp"
                     android:layout_width="0dp"
-                    android:layout_height="28dp"
+                    android:layout_height="24dp"
                     android:layout_weight="1"
                     android:max="100"
                     android:progressBackgroundTint="@color/border_strong"
@@ -924,7 +925,7 @@
                     android:id="@+id/btnHowling"
                     style="@style/PickleButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
+                    android:layout_height="26dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_btn_amber"
                     android:paddingStart="12dp"
@@ -940,14 +941,14 @@
             android:id="@+id/nextBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:background="@drawable/bg_card"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="14dp"
-            android:paddingTop="8dp"
+            android:paddingTop="5dp"
             android:paddingEnd="10dp"
-            android:paddingBottom="8dp">
+            android:paddingBottom="5dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -968,7 +969,6 @@
                     android:id="@+id/tvNextTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:singleLine="true"
@@ -981,7 +981,6 @@
                     android:id="@+id/tvNextSub"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:singleLine="true"
@@ -994,7 +993,7 @@
                 android:id="@+id/btnPlayNextNow"
                 style="@style/PickleButton"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="36dp"
                 android:layout_marginStart="10dp"
                 android:background="@drawable/bg_btn_secondary"
                 android:paddingStart="16dp"

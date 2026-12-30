@@ -172,4 +172,134 @@ class YouTubeDataApiTest {
         val overlapBody = JSONObject("""{"a":1}""")
         assertEquals(1, overlapBody.getInt("a"))
     }
+
+    // ---------------------------------------------------------- v1.0.13 videos.list 배치 임베드 제한 필터
+    private fun song(id: String): Song = Song(videoId = id, title = "곡 $id")
+
+    @Test
+    fun videosUrlRequestsContentDetailsAndStatusForUpTo50IdsInOneBatch() {
+        val ids = (1..55).map { "vid%03d".format(it) }
+        val url = YouTubeDataApi.videosUrl(sampleKey, ids)
+        assertTrue(url.startsWith("https://www.googleapis.com/youtube/v3/videos?"))
+        assertTrue(url.contains("part=contentDetails,status"))
+        val idParam = url.substringAfter("id=").substringBefore("&")
+        val sentIds = idParam.split(",")
+        assertEquals(50, sentIds.size)
+        assertEquals("vid001", sentIds.first())
+        assertEquals("vid050", sentIds.last())
+        assertTrue(url.contains("key=$sampleKey"))
+        assertFalse(url.contains(" "))
+        assertEquals(50, YouTubeDataApi.MAX_VIDEOS_BATCH)
+        // 중복·공백 ID는 정리된다.
+        val dedup = YouTubeDataApi.videosUrl("  $sampleKey  ", listOf(" a1 ", "a1", "", "b2"))
+        assertTrue(dedup.contains("id=a1,b2&"))
+        assertTrue(dedup.contains("key=$sampleKey"))
+    }
+
+    @Test
+    fun parseVideosResponseReadsEmbeddablePrivacyAndRegionRestriction() {
+        val json = """
+        {
+          "kind": "youtube#videoListResponse",
+          "items": [
+            {"id": "ok1", "status": {"embeddable": true, "privacyStatus": "public"},
+             "contentDetails": {"regionRestriction": {"blocked": ["DE"]}}},
+            {"id": "blockKR", "status": {"embeddable": true, "privacyStatus": "public"},
+             "contentDetails": {"regionRestriction": {"blocked": ["kr", "JP"]}}},
+            {"id": "onlyUS", "status": {"embeddable": true, "privacyStatus": "public"},
+             "contentDetails": {"regionRestriction": {"allowed": ["US", "CA"]}}},
+            {"id": "noStatus"}
+          ]
+        }
+        """.trimIndent()
+        val map = YouTubeDataApi.parseVideosResponse(json)
+        assertEquals(4, map.size)
+        assertTrue(map.getValue("ok1").embeddable)
+        assertEquals("public", map.getValue("ok1").privacyStatus)
+        assertEquals(setOf("DE"), map.getValue("ok1").regionBlocked)
+        assertEquals(null, map.getValue("ok1").regionAllowed)
+        assertEquals(setOf("KR", "JP"), map.getValue("blockKR").regionBlocked)
+        assertEquals(setOf("US", "CA"), map.getValue("onlyUS").regionAllowed)
+        assertFalse(map.getValue("noStatus").embeddable)
+        assertEquals("", map.getValue("noStatus").privacyStatus)
+        assertTrue(YouTubeDataApi.parseVideosResponse(null).isEmpty())
+        assertTrue(YouTubeDataApi.parseVideosResponse("not json").isEmpty())
+    }
+
+    @Test
+    fun isPlayableInRegionEnforcesEmbeddablePrivacyAndKoreanRegionRules() {
+        fun details(
+            embeddable: Boolean = true,
+            privacy: String = "public",
+            blocked: Set<String> = emptySet(),
+            allowed: Set<String>? = null,
+        ) = YouTubeDataApi.VideoDetails("v", embeddable, privacy, blocked, allowed)
+
+        assertTrue(YouTubeDataApi.isPlayableInRegion(details()))
+        assertTrue(YouTubeDataApi.isPlayableInRegion(details(blocked = setOf("US", "JP"))))
+        assertTrue(YouTubeDataApi.isPlayableInRegion(details(allowed = setOf("KR", "US"))))
+        assertFalse("embeddable=false 제외", YouTubeDataApi.isPlayableInRegion(details(embeddable = false)))
+        assertFalse("unlisted 제외", YouTubeDataApi.isPlayableInRegion(details(privacy = "unlisted")))
+        assertFalse("private 제외", YouTubeDataApi.isPlayableInRegion(details(privacy = "private")))
+        assertFalse("privacyStatus 누락 제외", YouTubeDataApi.isPlayableInRegion(details(privacy = "")))
+        assertFalse("blocked에 KR 포함 제외", YouTubeDataApi.isPlayableInRegion(details(blocked = setOf("KR"))))
+        assertFalse("allowed가 있는데 KR 미포함 제외", YouTubeDataApi.isPlayableInRegion(details(allowed = setOf("US", "CA"))))
+        assertFalse("allowed 빈 배열(KR 미포함) 제외", YouTubeDataApi.isPlayableInRegion(details(allowed = emptySet())))
+    }
+
+    @Test
+    fun filterPlayableDropsEmbedRestrictedVideosAndKeepsNormalOnesInOrder() {
+        val songs = listOf(
+            song("ok1"), song("notEmbeddable"), song("unlistedVid"), song("privateVid"),
+            song("blockedKR"), song("allowedUSOnly"), song("allowedKR"), song("missingFromResponse"), song("ok2"),
+        )
+        val videosJson = """
+        {
+          "items": [
+            {"id": "ok1", "status": {"embeddable": true, "privacyStatus": "public"},
+             "contentDetails": {"regionRestriction": {"blocked": ["US"]}}},
+            {"id": "notEmbeddable", "status": {"embeddable": false, "privacyStatus": "public"}},
+            {"id": "unlistedVid", "status": {"embeddable": true, "privacyStatus": "unlisted"}},
+            {"id": "privateVid", "status": {"embeddable": true, "privacyStatus": "private"}},
+            {"id": "blockedKR", "status": {"embeddable": true, "privacyStatus": "public"},
+             "contentDetails": {"regionRestriction": {"blocked": ["KR"]}}},
+            {"id": "allowedUSOnly", "status": {"embeddable": true, "privacyStatus": "public"},
+             "contentDetails": {"regionRestriction": {"allowed": ["US", "CA"]}}},
+            {"id": "allowedKR", "status": {"embeddable": true, "privacyStatus": "public"},
+             "contentDetails": {"regionRestriction": {"allowed": ["KR", "JP"]}}},
+            {"id": "ok2", "status": {"embeddable": true, "privacyStatus": "public"}}
+          ]
+        }
+        """.trimIndent()
+        val kept = YouTubeDataApi.filterPlayable(songs, videosJson)
+        assertEquals(listOf("ok1", "allowedKR", "ok2"), kept.map { it.videoId })
+        assertTrue(YouTubeDataApi.filterPlayable(emptyList(), videosJson).isEmpty())
+    }
+
+    @Test
+    fun filterPlayableKeepsSearchResultsWhenVideosListCallFailed() {
+        val songs = listOf(song("a"), song("b"))
+        // videos.list 호출이 네트워크/일시 오류로 실패해 응답이 없으면 search.list 결과를 그대로 쓴다.
+        assertEquals(listOf("a", "b"), YouTubeDataApi.filterPlayable(songs, null).map { it.videoId })
+        assertEquals(listOf("a", "b"), YouTubeDataApi.filterPlayable(songs, "   ").map { it.videoId })
+        assertEquals(listOf("a", "b"), YouTubeDataApi.filterPlayable(songs, "not json").map { it.videoId })
+        // 정상 응답인데 items가 비어 있으면 응답에서 빠진 ID이므로 모두 제외한다.
+        assertTrue(YouTubeDataApi.filterPlayable(songs, """{"items":[]}""").isEmpty())
+    }
+
+    @Test
+    fun searchAppliesVideosListBatchFilterAndFallsBackOnItsFailure() {
+        val apiKt = moduleFile("src/main/java/com/pickle/karaoke/YouTubeDataApi.kt").readText(Charsets.UTF_8)
+        assertTrue(apiKt.contains("https://www.googleapis.com/youtube/v3/videos"))
+        assertTrue(apiKt.contains("part=contentDetails,status"))
+        val searchFn = apiKt.substringAfter("fun search(apiKey: String, query: String)").substringBefore("private fun filterWithVideoDetails")
+        assertTrue("search.list 결과를 videos.list 필터로 넘겨야 합니다", searchFn.contains("filterWithVideoDetails(apiKey, songs)"))
+        val detailFn = apiKt.substringAfter("private fun filterWithVideoDetails").substringBefore("\n}")
+        assertTrue(detailFn.contains("videosUrl(apiKey, songs.map { it.videoId })"))
+        assertTrue(detailFn.contains("filterPlayable(songs, text)"))
+        assertTrue("videos.list 실패 시 원본 search.list 결과 유지", detailFn.contains("return songs"))
+        // 이미 저장된 개별 videoId 차단 기억(EmbedBlocklist)은 그대로 검색 결과 적용 단계에 남아 있다.
+        val activity = moduleFile("src/main/java/com/pickle/karaoke/MainActivity.kt").readText(Charsets.UTF_8)
+        assertTrue(activity.contains("EmbedBlocklist.apply(autoFiltered, store.embedBlocklist)"))
+    }
 }
