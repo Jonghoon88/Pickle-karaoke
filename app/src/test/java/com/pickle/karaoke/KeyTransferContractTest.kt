@@ -23,8 +23,8 @@ class KeyTransferContractTest {
     @Test
     fun versionWaitsFor108AndZxingDependencyAdded() {
         val gradle = read("build.gradle")
-        assertTrue(gradle.contains("versionCode 12"))
-        assertTrue(gradle.contains("versionName \"1.0.11\""))
+        assertTrue(gradle.contains("versionCode 13"))
+        assertTrue(gradle.contains("versionName \"1.0.12\""))
         assertTrue(gradle.contains("com.google.zxing:core:3.5.3"))
     }
 
@@ -63,7 +63,7 @@ class KeyTransferContractTest {
             "휴대폰으로 키 보내기", "휴대폰에서 API 키를 받아 저장했습니다!",
             "상태: 설정됨 · YouTube API 임베드 허용 필터 사용 중",
             "남은 시간 %1\$d:%2\$02d",
-            "업데이트 확인 (v1.0.11)",
+            "업데이트 확인 (v1.0.12)",
         )) {
             assertTrue("문구 누락: $label", strings.contains(label))
         }

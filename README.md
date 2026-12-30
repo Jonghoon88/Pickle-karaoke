@@ -1,4 +1,4 @@
-# 피클 노래방 (Pickle Karaoke) v1.0.11
+# 피클 노래방 (Pickle Karaoke) v1.0.12
 
 안드로이드 태블릿 가로 모드(1920×1080 기준, 반응형)용 **YouTube 노래방 앱**입니다.
 URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하고, 예약 목록·즐겨찾기·최근 부른 곡을 관리하며,
@@ -6,13 +6,22 @@ URL/API 키 입력 없이 유튜브에서 노래방 반주 영상을 검색하�
 
 - **앱 이름**: 피클 노래방
 - **패키지명**: `com.pickle.karaoke`
-- **버전**: `versionName = "1.0.11"`, `versionCode = 12`
+- **버전**: `versionName = "1.0.12"`, `versionCode = 13`
 - **SDK**: `minSdk 26` (Android 8) / `targetSdk 34` (Android 14) / `compileSdk 34`
 - **화면**: 가로 모드(`sensorLandscape`) · 피클 매트 다크 팔레트 · 왼쪽 사이드바 + 중앙 플레이어 + 오른쪽 검색/예약 패널
-- **설치 파일**: GitHub Releases `v1.0.11` → `PickleKaraoke-v1.0.11-dark.apk`
+- **설치 파일**: GitHub Releases `v1.0.12` → `PickleKaraoke-v1.0.12-dark.apk`
 - **저장소**: https://github.com/Jonghoon88/Pickle-karaoke
 
 이 앱은 일반 안드로이드 태블릿용 앱이며, 차량 주행 제한 우회나 차량 연동 기능은 포함하지 않습니다.
+
+## v1.0.12 변경 사항
+- **공식 반주 채널 통째 차단 버그 수정**: 차량에서 `눈을`을 검색했을 때 `검색 결과 (0) · 원본 50개에서 필터 · 차단 기억 48개 숨김`으로 결과가 모두 사라지던 문제를 고쳤습니다.
+  - **원인**: `EmbedBlocklist`의 `REPEAT_THRESHOLD = 2` + `isChannelRepeated()` 때문에 `TJ노래방 공식 유튜브채널`·`금영 노래방 공식 유튜브 채널` 같은 공식 반주 채널에서 임베드 오류(101/150/153)가 2곡만 나도 그 채널의 모든 곡이 채널 단위(`channelFails`)로 한꺼번에 숨겨졌습니다.
+  - **공식 채널 통차단 완전 해제**: `SearchQuery.isOfficialChannel(...)`에 해당하는 TJ·금영·KY·태진·은성반주기 공식 반주 채널 곡은 `isChannelRepeated()`·`isChannelKnown()`이 항상 `false`입니다(채널 통째 제외·후순위 배치 금지). `recordFailure()`는 공식 채널 곡의 개별 `videoId`만 추가하고 `channelFails` 카운트를 올리지 않습니다.
+  - **기존 저장 데이터 자동 정리**: `fromJson`·`apply`·`countHidden`·`repeatedChannelCount`가 기기에 이미 저장된 공식 채널의 `channelFails` 키를 모두 무시하므로, `차단 목록 초기화`를 누르지 않고 덮어쓰기 업데이트만 해도 숨겨져 있던 공식 채널 곡이 즉시 살아납니다. 이미 임베드 오류로 실패한 개별 `videoId` 차단은 그대로 유지됩니다.
+  - **일반 채널 정책 유지**: 공식 반주 채널이 아닌 일반 채널은 기존처럼 2회 이상 실패 시 제외, 1회 실패 시 목록 맨 뒤 후순위 배치입니다. `EmbedSkipPolicy.nextCandidate()`도 `isChannelRepeated()`를 그대로 쓰므로 공식 채널 곡을 건너뛰지 않고 자동 일치합니다.
+  - **단위 테스트**: `EmbedBlocklistTest`에 공식 채널(TJ·금영·KY·태진·은성반주기)이 2회 이상 실패해도 같은 채널의 다른 영상은 `apply()`·`nextCandidate()`에 남고 실패한 그 `videoId` 2개만 제외되는지, 기존 저장 데이터의 공식 채널 `channelFails` 키가 무시되어 즉시 살아나는지 검증을 추가했습니다. 기존 `EmbedBlocklistTest` 중 일반 채널 정책 테스트는 공식 채널이 아닌 일반 채널 이름으로 갱신했습니다.
+- **버전**: `versionName = "1.0.12"`, `versionCode = 13` (`업데이트 확인 (v1.0.12)`). 이전 버전과 같은 릴리스 서명 키로 서명되어 덮어쓰기 설치됩니다.
 
 ## v1.0.11 변경 사항
 - **`반주 자동 필터` 엄격 2단계 필터로 근본 수정**: 차량에서 `you`를 `통합` 검색했을 때 `회식때 처음으로 노래방에 가보았다. (김상민 you)`(`최형순Sing it`), `김상민 - You 노래방 커버` 같은 비반주 영상이 통과하던 버그를 고쳤습니다.

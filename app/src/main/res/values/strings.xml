@@ -13,7 +13,7 @@
     <string name="btn_settings_mic">설정 · 마이크</string>
     <string name="btn_playback_mode">●  재생 방식 · 외부 열기</string>
     <string name="btn_youtube_login">●  YouTube 로그인</string>
-    <string name="btn_update">업데이트 확인 (v1.0.11)</string>
+    <string name="btn_update">업데이트 확인 (v1.0.12)</string>
     <string name="btn_fullscreen">전체화면 모드</string>
     <string name="btn_collapse">‹ 접기</string>
     <string name="btn_expand">› 펼치기</string>
